@@ -1,0 +1,5 @@
+id,name,email,password,role,active
+user-admin,Admin Teste,admin@teste.com,123456,ADMIN,true
+user-vendedor,Vendedor Teste,vendedor@teste.com,123456,VENDEDOR,true
+user-entregador,Entregador Teste,entregador@teste.com,123456,ENTREGADOR,true
+user-inativo,Usuario Inativo,inativo@teste.com,123456,VENDEDOR,false

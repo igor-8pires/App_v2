@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "jest --runInBand",
+    "test:ci": "jest --ci --runInBand --coverage",
     "test:watch": "jest --watch",
     "format": "prettier --write .",
     "prisma:migrate": "prisma migrate dev",

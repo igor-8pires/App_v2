@@ -1,0 +1,39 @@
+name: Testes
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: file:./test.db
+      AUTH_SECRET: test-secret-for-ci
+
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4.2.2
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar cliente Prisma
+        run: npx prisma generate
+
+      - name: Criar banco de teste
+        run: npx prisma migrate deploy
+
+      - name: Executar Jest
+        run: npm run test:ci

@@ -7,7 +7,6 @@ const cards = [
   { title: "Novo cliente", href: "/clientes/novo", description: "Cadastrar um novo cliente" },
   { title: "Clientes", href: "/clientes", description: "Buscar e editar clientes" },
   { title: "Produtos", href: "/produtos", description: "Consultar produtos disponíveis" },
-  { title: "Preços", href: "/precos", description: "Consultar seus preços e margem" },
 ];
 
 export function VendedorDashboard() {
