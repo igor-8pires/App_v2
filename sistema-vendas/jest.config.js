@@ -1,5 +1,7 @@
 const nextJest = require('next/jest');
 
+process.loadEnvFile('.env.test');
+
 const createJestConfig = nextJest({ dir: './' });
 
 /** @type {import('jest').Config} */
