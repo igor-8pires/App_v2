@@ -1,0 +1,355 @@
+// ============================================================================
+// Schema Prisma — Sistema de Vendas (MVP)
+// Baseado em spec.md — Turso/LibSQL (sqld self-hosted) via provider sqlite
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+// ----------------------------------------------------------------------------
+// Enums
+// ----------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  VENDEDOR
+  ENTREGADOR
+}
+
+enum OrderStatus {
+  DRAFT
+  CONFIRMED
+  SEPARATING
+  READY_FOR_DELIVERY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  DINHEIRO
+  PIX
+  CARTAO
+  OUTRO
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+enum DeliveryStatus {
+  ASSIGNED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  CANCELLED
+}
+
+enum DeliveryOccurrenceType {
+  CUSTOMER_ABSENT
+  WRONG_ADDRESS
+  REFUSED
+  LOGISTICS_PROBLEM
+  OTHER
+}
+
+// ----------------------------------------------------------------------------
+// User
+// ----------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relações por papel
+  sellerProfile     SellerProfile?
+  quantityDiscounts QuantityDiscount[]
+  ordersAsSeller    Order[]              @relation("OrderSeller")
+  deliveriesAsCourier Delivery[]         @relation("DeliveryCourier")
+  stockMovements    StockMovement[]
+  deliveryOccurrences DeliveryOccurrence[]
+  auditLogs         AuditLog[]
+
+  @@index([role])
+}
+
+// ----------------------------------------------------------------------------
+// Category / Product
+// ----------------------------------------------------------------------------
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  categoryId  String
+  name        String
+  sku         String   @unique
+  description String?
+  costPrice   Float
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category       Category        @relation(fields: [categoryId], references: [id])
+  basePrices     BasePrice[]
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
+
+  @@index([categoryId])
+}
+
+// ----------------------------------------------------------------------------
+// Location / Customer
+// ----------------------------------------------------------------------------
+
+model Location {
+  id        String   @id @default(cuid())
+  name      String
+  city      String
+  state     String
+  zipCode   String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  customers  Customer[]
+  basePrices BasePrice[]
+
+  @@index([city, state])
+}
+
+model Customer {
+  id         String   @id @default(cuid())
+  name       String
+  document   String?
+  phone      String?
+  email      String?
+  address    String?
+  locationId String
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  location Location @relation(fields: [locationId], references: [id])
+  orders   Order[]
+
+  @@index([locationId])
+}
+
+// ----------------------------------------------------------------------------
+// Regras comerciais: BasePrice / SellerProfile / QuantityDiscount
+// ----------------------------------------------------------------------------
+
+model BasePrice {
+  id         String   @id @default(cuid())
+  productId  String
+  locationId String
+  price      Float
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  product  Product  @relation(fields: [productId], references: [id])
+  location Location @relation(fields: [locationId], references: [id])
+
+  @@unique([productId, locationId])
+}
+
+model SellerProfile {
+  id                     String   @id @default(cuid())
+  sellerId               String   @unique
+  defaultMarginPercent   Float
+  minMarginPercent       Float
+  maxMarginPercent       Float
+  allowOrderMarginChange Boolean  @default(false)
+  active                 Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  seller User @relation(fields: [sellerId], references: [id])
+}
+
+model QuantityDiscount {
+  id              String   @id @default(cuid())
+  sellerId        String
+  minQuantity     Int
+  maxQuantity     Int?
+  discountPercent Float
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  seller User @relation(fields: [sellerId], references: [id])
+
+  @@index([sellerId])
+}
+
+// ----------------------------------------------------------------------------
+// Order / OrderItem / Payment
+// ----------------------------------------------------------------------------
+
+model Order {
+  id                    String      @id @default(cuid())
+  customerId            String
+  sellerId              String
+  status                OrderStatus @default(DRAFT)
+  defaultMarginPercent  Float
+  appliedMarginPercent  Float
+  subtotal              Float
+  discount              Float
+  total                 Float
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  customer   Customer        @relation(fields: [customerId], references: [id])
+  seller     User            @relation("OrderSeller", fields: [sellerId], references: [id])
+  items      OrderItem[]
+  payments   Payment[]
+  deliveries Delivery[]
+  stockMovements StockMovement[]
+
+  @@index([customerId])
+  @@index([sellerId])
+  @@index([status])
+}
+
+model OrderItem {
+  id                       String   @id @default(cuid())
+  orderId                  String
+  productId                String
+  quantity                 Int
+  basePrice                Float
+  marginPercent            Float
+  quantityDiscountPercent  Float
+  unitPrice                Float
+  total                    Float
+  createdAt                DateTime @default(now())
+
+  order   Order   @relation(fields: [orderId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Payment {
+  id        String        @id @default(cuid())
+  orderId   String
+  method    PaymentMethod
+  amount    Float
+  status    PaymentStatus @default(PENDING)
+  paidAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+}
+
+// ----------------------------------------------------------------------------
+// Estoque
+// ----------------------------------------------------------------------------
+
+model StockMovement {
+  id        String            @id @default(cuid())
+  productId String
+  userId    String
+  orderId   String?
+  type      StockMovementType
+  quantity  Int
+  reason    String?
+  createdAt DateTime          @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+  order   Order?  @relation(fields: [orderId], references: [id])
+
+  @@index([productId])
+  @@index([orderId])
+}
+
+// ----------------------------------------------------------------------------
+// Entregas
+// ----------------------------------------------------------------------------
+
+model Delivery {
+  id           String         @id @default(cuid())
+  orderId      String
+  courierId    String?
+  status       DeliveryStatus @default(ASSIGNED)
+  assignedAt   DateTime?
+  startedAt    DateTime?
+  deliveredAt  DateTime?
+  notes        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  order       Order                 @relation(fields: [orderId], references: [id])
+  courier     User?                 @relation("DeliveryCourier", fields: [courierId], references: [id])
+  occurrences DeliveryOccurrence[]
+
+  @@index([orderId])
+  @@index([courierId])
+  @@index([status])
+}
+
+model DeliveryOccurrence {
+  id          String                 @id @default(cuid())
+  deliveryId  String
+  createdBy   String
+  type        DeliveryOccurrenceType
+  description String?
+  createdAt   DateTime               @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id])
+  creator  User     @relation(fields: [createdBy], references: [id])
+
+  @@index([deliveryId])
+}
+
+// ----------------------------------------------------------------------------
+// Auditoria
+// ----------------------------------------------------------------------------
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entity, entityId])
+}
