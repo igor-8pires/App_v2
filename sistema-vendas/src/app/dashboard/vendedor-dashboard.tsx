@@ -4,7 +4,8 @@ import Link from "next/link";
 const cards = [
   { title: "Novo pedido", href: "/pedidos/novo", description: "Iniciar uma nova venda" },
   { title: "Pedidos", href: "/pedidos", description: "Ver seus pedidos em andamento" },
-  { title: "Clientes", href: "/clientes", description: "Cadastrar e buscar clientes" },
+  { title: "Novo cliente", href: "/clientes/novo", description: "Cadastrar um novo cliente" },
+  { title: "Clientes", href: "/clientes", description: "Buscar e editar clientes" },
   { title: "Produtos", href: "/produtos", description: "Consultar produtos disponíveis" },
   { title: "Preços", href: "/precos", description: "Consultar seus preços e margem" },
 ];

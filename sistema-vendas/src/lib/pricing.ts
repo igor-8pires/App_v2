@@ -1,0 +1,194 @@
+// src/lib/pricing.ts
+import { prisma } from "@/lib/prisma";
+
+export class PricingError extends Error {}
+
+type SellerMarginConfig = {
+  defaultMarginPercent: number;
+  minMarginPercent: number;
+  maxMarginPercent: number;
+  allowOrderMarginChange: boolean;
+};
+
+/**
+ * Estoque atual = soma de todas as movimentações.
+ * IN e ADJUSTMENT somam (ajuste negativo já vem com quantity negativo),
+ * OUT subtrai.
+ */
+export async function getProductStock(productId: string): Promise<number> {
+  const movements = await prisma.stockMovement.findMany({
+    where: { productId },
+    select: { type: true, quantity: true },
+  });
+
+  return movements.reduce((total, movement) => {
+    if (movement.type === "OUT") return total - movement.quantity;
+    return total + movement.quantity;
+  }, 0);
+}
+
+/**
+ * Busca a faixa de desconto por quantidade que se aplica, conforme
+ * spec.md §9: faixas não se sobrepõem, pega a de minQuantity mais alta
+ * que ainda cabe na quantidade pedida.
+ */
+export async function getQuantityDiscountPercent(
+  sellerId: string,
+  quantity: number,
+): Promise<number> {
+  const discount = await prisma.quantityDiscount.findFirst({
+    where: {
+      sellerId,
+      active: true,
+      minQuantity: { lte: quantity },
+      OR: [{ maxQuantity: null }, { maxQuantity: { gte: quantity } }],
+    },
+    orderBy: { minQuantity: "desc" },
+  });
+
+  return discount?.discountPercent ?? 0;
+}
+
+/**
+ * spec.md §18 — o vendedor só pode alterar a margem se
+ * allowOrderMarginChange = true, e sempre dentro de min/max.
+ */
+export function resolveMarginPercent({
+  sellerConfig,
+  requestedMarginPercent,
+}: {
+  sellerConfig: SellerMarginConfig;
+  requestedMarginPercent?: number | null;
+}): number {
+  if (requestedMarginPercent === undefined || requestedMarginPercent === null) {
+    return sellerConfig.defaultMarginPercent;
+  }
+
+  if (requestedMarginPercent === sellerConfig.defaultMarginPercent) {
+    return requestedMarginPercent;
+  }
+
+  if (!sellerConfig.allowOrderMarginChange) {
+    throw new PricingError("Este vendedor não pode alterar a margem no pedido.");
+  }
+
+  if (
+    requestedMarginPercent < sellerConfig.minMarginPercent ||
+    requestedMarginPercent > sellerConfig.maxMarginPercent
+  ) {
+    throw new PricingError(
+      `Margem deve estar entre ${sellerConfig.minMarginPercent}% e ${sellerConfig.maxMarginPercent}%.`,
+    );
+  }
+
+  return requestedMarginPercent;
+}
+
+/**
+ * spec.md §10 — fórmula oficial:
+ * precoComMargem = precoBase × (1 + margem / 100)
+ * precoFinal = precoComMargem × (1 - desconto / 100)
+ */
+export function calculateFinalPrice({
+  basePrice,
+  marginPercent,
+  discountPercent,
+}: {
+  basePrice: number;
+  marginPercent: number;
+  discountPercent: number;
+}) {
+  const precoComMargem = basePrice * (1 + marginPercent / 100);
+  const unitPrice = precoComMargem * (1 - discountPercent / 100);
+
+  return { precoComMargem, unitPrice };
+}
+
+/**
+ * Calcula o preço final de um item de pedido, ponta a ponta:
+ * localidade do cliente -> preço base -> margem -> desconto por
+ * quantidade -> preço final. Também confere estoque disponível.
+ *
+ * Esta função roda SEMPRE no backend (Server Action), nunca no
+ * cliente — design.md §4.
+ */
+export async function calculateItemPrice({
+  sellerId,
+  customerId,
+  productId,
+  quantity,
+  requestedMarginPercent,
+}: {
+  sellerId: string;
+  customerId: string;
+  productId: string;
+  quantity: number;
+  requestedMarginPercent?: number | null;
+}) {
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new PricingError("Quantidade deve ser um número inteiro maior que zero.");
+  }
+
+  const [customer, sellerProfile, product] = await Promise.all([
+    prisma.customer.findUnique({ where: { id: customerId } }),
+    prisma.sellerProfile.findUnique({ where: { sellerId } }),
+    prisma.product.findUnique({ where: { id: productId } }),
+  ]);
+
+  if (!customer) throw new PricingError("Cliente não encontrado.");
+  if (!sellerProfile || !sellerProfile.active) {
+    throw new PricingError("Perfil comercial do vendedor não configurado.");
+  }
+  if (!product || !product.active) {
+    throw new PricingError("Produto não encontrado ou inativo.");
+  }
+
+  const basePriceRecord = await prisma.basePrice.findUnique({
+    where: {
+      productId_locationId: {
+        productId,
+        locationId: customer.locationId,
+      },
+    },
+  });
+
+  if (!basePriceRecord || !basePriceRecord.active) {
+    throw new PricingError(
+      "Não há preço base cadastrado para esse produto nessa localidade.",
+    );
+  }
+
+  const marginPercent = resolveMarginPercent({
+    sellerConfig: sellerProfile,
+    requestedMarginPercent,
+  });
+
+  const discountPercent = await getQuantityDiscountPercent(sellerId, quantity);
+
+  const { unitPrice } = calculateFinalPrice({
+    basePrice: basePriceRecord.price,
+    marginPercent,
+    discountPercent,
+  });
+
+  const availableStock = await getProductStock(productId);
+
+  return {
+    productId,
+    productName: product.name,
+    quantity,
+    basePrice: basePriceRecord.price,
+    marginPercent,
+    discountPercent,
+    unitPrice,
+    total: unitPrice * quantity,
+    availableStock,
+    stockOk: availableStock >= quantity,
+    defaultMarginPercent: sellerProfile.defaultMarginPercent,
+    minMarginPercent: sellerProfile.minMarginPercent,
+    maxMarginPercent: sellerProfile.maxMarginPercent,
+    allowOrderMarginChange: sellerProfile.allowOrderMarginChange,
+  };
+}
+
+export type CalculatedItem = Awaited<ReturnType<typeof calculateItemPrice>>;

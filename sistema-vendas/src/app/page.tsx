@@ -14,7 +14,7 @@ export default async function HomePage() {
     case "ADMIN":
       redirect("/dashboard");
     case "VENDEDOR":
-      redirect("/pedidos");
+      redirect("/dashboard");
     case "ENTREGADOR":
       redirect("/entregas");
     default:

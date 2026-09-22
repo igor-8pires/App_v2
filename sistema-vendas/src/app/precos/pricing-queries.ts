@@ -1,0 +1,128 @@
+import { prisma } from '@/lib/prisma'
+
+export interface LocationOption {
+  id: string
+  name: string
+  city: string
+  state: string
+}
+
+export interface ProductOption {
+  id: string
+  name: string
+  sku: string
+  costPrice: number
+}
+
+export interface BasePriceDetail {
+  id: string
+  productId: string
+  productName: string
+  locationId: string
+  locationName: string
+  costPrice: number
+  price: number
+}
+
+export interface SellerProfileDetail {
+  sellerId: string
+  sellerName: string
+  sellerEmail: string
+  defaultMarginPercent: number
+  minMarginPercent: number
+  maxMarginPercent: number
+  allowOrderMarginChange: boolean
+}
+
+// 1. Busca todas as localidades ativas
+export async function getLocations(): Promise<LocationOption[]> {
+  const locations = await prisma.location.findMany({
+    where: { active: true },
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      state: true,
+    },
+    orderBy: { name: 'asc' },
+  })
+  return locations
+}
+
+// 2. Busca todos os produtos ativos com seu custo base
+export async function getProducts(): Promise<ProductOption[]> {
+  const products = await prisma.product.findMany({
+    where: { active: true },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      costPrice: true,
+    },
+    orderBy: { name: 'asc' },
+  })
+  return products.map((p) => ({
+    ...p,
+    costPrice: Number(p.costPrice),
+  }))
+}
+
+// 3. Busca a tabela de preços base cadastrados (Produto x Localidade)
+export async function getBasePrices(): Promise<BasePriceDetail[]> {
+  const basePrices = await prisma.basePrice.findMany({
+    where: { active: true },
+    include: {
+      product: { select: { id: true, name: true, costPrice: true } },
+      location: { select: { id: true, name: true, city: true, state: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  })
+
+  return basePrices.map((bp) => ({
+    id: bp.id,
+    productId: bp.productId,
+    productName: bp.product.name,
+    locationId: bp.locationId,
+    locationName: `${bp.location.name} (${bp.location.city}/${bp.location.state})`,
+    costPrice: Number(bp.product.costPrice),
+    price: Number(bp.price),
+  }))
+}
+
+// 4. Busca todos os vendedores com seus perfis de margem cadastrados
+export async function getSellersWithProfiles(): Promise<SellerProfileDetail[]> {
+  const sellers = await prisma.user.findMany({
+    where: { role: { in: ['ADMIN', 'VENDEDOR'] }, active: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      sellerProfile: {
+        select: {
+          defaultMarginPercent: true,
+          minMarginPercent: true,
+          maxMarginPercent: true,
+          allowOrderMarginChange: true,
+        },
+      },
+    },
+    orderBy: { name: 'asc' },
+  })
+
+  return sellers.map((s) => ({
+    sellerId: s.id,
+    sellerName: s.name,
+    sellerEmail: s.email,
+    defaultMarginPercent: s.sellerProfile ? Number(s.sellerProfile.defaultMarginPercent) : 0,
+    minMarginPercent: s.sellerProfile ? Number(s.sellerProfile.minMarginPercent) : 0,
+    maxMarginPercent: s.sellerProfile ? Number(s.sellerProfile.maxMarginPercent) : 0,
+    allowOrderMarginChange: s.sellerProfile ? s.sellerProfile.allowOrderMarginChange : false,
+  }))
+}
+
+// 5. Helper de simulação do Preço Final
+// Fórmula do Sistema: FinalPrice = BasePrice * (1 + MarginPercent / 100)
+export function calculateFinalPrice(basePrice: number, marginPercent: number): number {
+  if (basePrice <= 0) return 0
+  return basePrice * (1 + marginPercent / 100)
+}

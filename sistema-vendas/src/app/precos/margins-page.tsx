@@ -1,0 +1,394 @@
+'use client'
+
+import React, { useState, useTransition } from 'react'
+import { updateSellerProfile } from '@/modules/pricing/actions'
+import {
+  LocationOption,
+  ProductOption,
+  BasePriceDetail,
+  SellerProfileDetail,
+  calculateFinalPrice,
+} from './pricing-queries'
+
+interface MarginsPageProps {
+  locations: LocationOption[]
+  products: ProductOption[]
+  basePrices: BasePriceDetail[]
+  sellers: SellerProfileDetail[]
+}
+
+export default function MargensEPrecosPage({
+  locations = [],
+  products = [],
+  basePrices = [],
+  sellers = [],
+}: MarginsPageProps) {
+  const [activeTab, setActiveTab] = useState<'vendedores' | 'simulador'>('vendedores')
+  const [isPending, startTransition] = useTransition()
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+
+  // Estados para formulário de Vendedor
+  const [selectedSellerId, setSelectedSellerId] = useState('')
+  const [defaultMargin, setDefaultMargin] = useState('15')
+  const [minMargin, setMinMargin] = useState('5')
+  const [maxMargin, setMaxMargin] = useState('30')
+  const [allowOrderChange, setAllowOrderChange] = useState(true)
+
+  // Estados para o Simulador
+  const [simProduct, setSimProduct] = useState('')
+  const [simLocation, setSimLocation] = useState('')
+  const [simSeller, setSimSeller] = useState('')
+
+  // Atualizar campos ao selecionar um vendedor
+  const handleSelectSeller = (sellerId: string) => {
+    setSelectedSellerId(sellerId)
+    const seller = sellers.find((s) => s.sellerId === sellerId)
+    if (seller) {
+      setDefaultMargin(seller.defaultMarginPercent.toString())
+      setMinMargin(seller.minMarginPercent.toString())
+      setMaxMargin(seller.maxMarginPercent.toString())
+      setAllowOrderChange(seller.allowOrderMarginChange)
+    }
+  }
+
+  // Submeter atualização de perfil de vendedor
+  const handleSaveSellerProfile = (e: React.FormEvent) => {
+    e.preventDefault()
+    setFeedback(null)
+
+    if (!selectedSellerId) {
+      setFeedback({ type: 'error', message: 'Selecione um vendedor.' })
+      return
+    }
+
+    startTransition(async () => {
+      const res = await updateSellerProfile({
+        sellerId: selectedSellerId,
+        defaultMarginPercent: parseFloat(defaultMargin) || 0,
+        minMarginPercent: parseFloat(minMargin) || 0,
+        maxMarginPercent: parseFloat(maxMargin) || 0,
+        allowOrderMarginChange: allowOrderChange,
+      })
+
+      if (res.success) {
+        setFeedback({ type: 'success', message: 'Margens do vendedor atualizadas com sucesso!' })
+      } else {
+        setFeedback({ type: 'error', message: res.error || 'Erro ao atualizar margens.' })
+      }
+    })
+  }
+
+  // Cálculo da simulação de Preço Final
+  const currentBasePrice = basePrices.find(
+    (bp) => bp.productId === simProduct && bp.locationId === simLocation
+  )
+  const currentSeller = sellers.find((s) => s.sellerId === simSeller)
+  const calculatedBasePrice = currentBasePrice ? currentBasePrice.price : 0
+  const sellerMargin = currentSeller ? currentSeller.defaultMarginPercent : 0
+  const calculatedFinalPrice = calculateFinalPrice(calculatedBasePrice, sellerMargin)
+
+  return (
+    <div className="container mx-auto p-6 max-w-6xl space-y-8 font-sans">
+      <header className="border-b pb-4">
+        <h1 className="text-3xl font-bold text-gray-900">Gerenciamento de Margens e Preços</h1>
+        <p className="text-gray-600 mt-1">
+          Configure as margens comerciais dos vendedores e consulte os preços base por localidade.
+        </p>
+      </header>
+
+      {/* Navegação por Abas */}
+      <div className="flex border-b border-gray-200 space-x-4">
+        <button
+          onClick={() => setActiveTab('vendedores')}
+          className={`py-2 px-4 font-semibold text-sm transition-colors border-b-2 ${
+            activeTab === 'vendedores'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          Margens por Vendedor
+        </button>
+        <button
+          onClick={() => setActiveTab('simulador')}
+          className={`py-2 px-4 font-semibold text-sm transition-colors border-b-2 ${
+            activeTab === 'simulador'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          Simulador de Preço Final
+        </button>
+      </div>
+
+      {/* Alerta de Feedback */}
+      {feedback && (
+        <div
+          className={`p-4 rounded-md text-sm font-medium ${
+            feedback.type === 'success'
+              ? 'bg-green-50 text-green-800 border border-green-200'
+              : 'bg-red-50 text-red-800 border border-red-200'
+          }`}
+        >
+          {feedback.message}
+        </div>
+      )}
+
+      {/* ABA 1: Margens por Vendedor */}
+      {activeTab === 'vendedores' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Formulário de Configuração */}
+          <div className="lg:col-span-1 bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+            <h2 className="text-xl font-semibold text-gray-800">Definir Margem do Vendedor</h2>
+
+            <form onSubmit={handleSaveSellerProfile} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Selecione o Vendedor
+                </label>
+                <select
+                  value={selectedSellerId}
+                  onChange={(e) => handleSelectSeller(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  required
+                >
+                  <option value="">-- Escolha um Vendedor --</option>
+                  {sellers.map((s) => (
+                    <option key={s.sellerId} value={s.sellerId}>
+                      {s.sellerName} ({s.sellerEmail})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Margem Padrão (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={defaultMargin}
+                  onChange={(e) => setDefaultMargin(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Margem Mínima (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={minMargin}
+                    onChange={(e) => setMinMargin(e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Margem Máxima (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={maxMargin}
+                    onChange={(e) => setMaxMargin(e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="allowChange"
+                  checked={allowOrderChange}
+                  onChange={(e) => setAllowOrderChange(e.target.checked)}
+                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <label htmlFor="allowChange" className="text-sm text-gray-700">
+                  Permitir alteração de margem no pedido
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isPending || !selectedSellerId}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg text-sm transition-colors disabled:opacity-50"
+              >
+                {isPending ? 'Salvando...' : 'Salvar Margens'}
+              </button>
+            </form>
+          </div>
+
+          {/* Tabela de Vendedores e Perfis */}
+          <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+            <h2 className="text-xl font-semibold text-gray-800">Perfis de Margem Atuais</h2>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm border-collapse">
+                <thead>
+                  <tr className="border-b bg-gray-50 text-gray-600 uppercase text-xs">
+                    <th className="py-3 px-4">Vendedor</th>
+                    <th className="py-3 px-4">Margem Padrão</th>
+                    <th className="py-3 px-4">Faixa (Mín - Máx)</th>
+                    <th className="py-3 px-4">Alterar no Pedido?</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {sellers.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-4 text-center text-gray-500">
+                        Nenhum vendedor cadastrado.
+                      </td>
+                    </tr>
+                  ) : (
+                    sellers.map((s) => (
+                      <tr key={s.sellerId} className="hover:bg-gray-50">
+                        <td className="py-3 px-4 font-medium text-gray-900">
+                          {s.sellerName}
+                          <span className="block text-xs text-gray-500 font-normal">
+                            {s.sellerEmail}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-blue-600">
+                          {s.defaultMarginPercent}%
+                        </td>
+                        <td className="py-3 px-4 text-gray-700">
+                          {s.minMarginPercent}% - {s.maxMarginPercent}%
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                              s.allowOrderMarginChange
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            {s.allowOrderMarginChange ? 'Sim' : 'Não'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ABA 2: Simulador de Preço Final por Localidade */}
+      {activeTab === 'simulador' && (
+        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-6">
+          <h2 className="text-xl font-semibold text-gray-800">
+            Simulador: Cálculo de Preço por Localidade e Vendedor
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                1. Produto
+              </label>
+              <select
+                value={simProduct}
+                onChange={(e) => setSimProduct(e.target.value)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">-- Selecione o Produto --</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} (Custo: R$ {p.costPrice.toFixed(2)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                2. Localidade (Região)
+              </label>
+              <select
+                value={simLocation}
+                onChange={(e) => setSimLocation(e.target.value)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">-- Selecione a Localidade --</option>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} ({l.city}/{l.state})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                3. Vendedor
+              </label>
+              <select
+                value={simSeller}
+                onChange={(e) => setSimSeller(e.target.value)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">-- Selecione o Vendedor --</option>
+                {sellers.map((s) => (
+                  <option key={s.sellerId} value={s.sellerId}>
+                    {s.sellerName} (Margem: {s.defaultMarginPercent}%)
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Resultado da Simulação */}
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 grid grid-cols-1 md:grid-cols-4 gap-6 text-center">
+            <div>
+              <span className="block text-xs uppercase text-gray-500 font-semibold mb-1">
+                Custo de Aquisição
+              </span>
+              <span className="text-lg font-bold text-gray-700">
+                {currentBasePrice ? `R$ ${currentBasePrice.costPrice.toFixed(2)}` : 'R$ 0,00'}
+              </span>
+            </div>
+
+            <div>
+              <span className="block text-xs uppercase text-gray-500 font-semibold mb-1">
+                Preço Base (Localidade)
+              </span>
+              <span className="text-lg font-bold text-blue-700">
+                {currentBasePrice ? `R$ ${currentBasePrice.price.toFixed(2)}` : 'Não Cadastrado'}
+              </span>
+            </div>
+
+            <div>
+              <span className="block text-xs uppercase text-gray-500 font-semibold mb-1">
+                Margem Vendedor
+              </span>
+              <span className="text-lg font-bold text-purple-700">
+                {currentSeller ? `${sellerMargin}%` : '0%'}
+              </span>
+            </div>
+
+            <div className="bg-blue-600 text-white rounded-lg p-3">
+              <span className="block text-xs uppercase font-semibold text-blue-100 mb-1">
+                Preço Final Sugerido
+              </span>
+              <span className="text-2xl font-extrabold">
+                R$ {calculatedFinalPrice.toFixed(2)}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
