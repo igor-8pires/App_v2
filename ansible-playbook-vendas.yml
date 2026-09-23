@@ -1,0 +1,289 @@
+---
+# ==============================================================================
+# Playbook Ansible - Provisionamento do Servidor de Produção (Do Zero)
+# Projeto: Sistema de Vendas e Gestão Logística
+# Stack: Ubuntu, UFW, WireGuard, Docker, Traefik, Next.js
+# ==============================================================================
+
+- name: Provisionar Servidor de Produção do zero
+  hosts: app_server
+  become: true
+  vars:
+    domain_name: "vendas.seu-dominio.com"
+    admin_email: "admin@seu-dominio.com"
+    app_dir: "/opt/sistema-vendas"
+    traefik_dir: "/opt/traefik"
+    docker_network: "web"
+    wireguard_port: 51820
+    wireguard_net: "10.8.0.1/24"
+
+  tasks:
+    # --------------------------------------------------------------------------
+    # 1. Atualização do Sistema e Dependências Base
+    # --------------------------------------------------------------------------
+    - name: Atualizar cache de pacotes e fazer upgrade do sistema
+      apt:
+        update_cache: yes
+        upgrade: dist
+
+    - name: Instalar pacotes essenciais de sistema
+      apt:
+        name:
+          - curl
+          - wget
+          - git
+          - ufw
+          - wireguard
+          - wireguard-tools
+          - ca-certificates
+          - gnupg
+          - lsb-release
+          - htop
+        state: present
+
+    # --------------------------------------------------------------------------
+    # 2. Configuração do WireGuard (Acesso Administrativo Seguro)
+    # --------------------------------------------------------------------------
+    - name: Criar diretório do WireGuard
+      file:
+        path: /etc/wireguard
+        state: directory
+        mode: '0700'
+
+    - name: Gerar chave privada do servidor WireGuard (caso não exista)
+      shell: wg genkey | tee /etc/wireguard/privatekey
+      args:
+        creates: /etc/wireguard/privatekey
+
+    - name: Gerar chave pública a partir da chave privada
+      shell: cat /etc/wireguard/privatekey | wg pubkey > /etc/wireguard/publickey
+      args:
+        creates: /etc/wireguard/publickey
+
+    - name: Ler chave privada do servidor
+      slurp:
+        src: /etc/wireguard/privatekey
+      register: wg_private_key
+
+    - name: Configurar interface wg0 do WireGuard
+      copy:
+        dest: /etc/wireguard/wg0.conf
+        mode: '0600'
+        content: |
+          [Interface]
+          Address = {{ wireguard_net }}
+          SaveConfig = true
+          PrivateKey = {{ wg_private_key.content | b64decode | trim }}
+          ListenPort = {{ wireguard_port }}
+
+          # Exemplo de Peer Administrativo
+          # [Peer]
+          # PublicKey = CHAVE_PUBLICA_DO_CLIENTE
+          # AllowedIPs = 10.8.0.2/32
+
+    - name: Habilitar e iniciar serviço do WireGuard
+      systemd:
+        name: wg-quick@wg0
+        enabled: yes
+        state: started
+
+    # --------------------------------------------------------------------------
+    # 3. Segurança e Firewall (UFW)
+    # --------------------------------------------------------------------------
+    - name: Permitir tráfego HTTP/HTTPS público
+      ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - '80'
+        - '443'
+
+    - name: Permitir porta do WireGuard (VPN)
+      ufw:
+        rule: allow
+        port: "{{ wireguard_port }}"
+        proto: udp
+
+    - name: Permitir SSH através da VPN WireGuard
+      ufw:
+        rule: allow
+        interface: wg0
+        port: '22'
+        proto: tcp
+
+    - name: Permitir SSH na interface pública (para configuração inicial)
+      ufw:
+        rule: allow
+        port: '22'
+        proto: tcp
+
+    - name: Ativar Firewall UFW com política padrão de recusa
+      ufw:
+        state: enabled
+        default: deny
+
+    # --------------------------------------------------------------------------
+    # 4. Instalação e Configuração do Docker
+    # --------------------------------------------------------------------------
+    - name: Adicionar chave GPG oficial do Docker
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+
+    - name: Adicionar repositório oficial do Docker
+      apt_repository:
+        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+
+    - name: Instalar Docker Engine e Docker Compose Plugin
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Garante que o serviço Docker está ativo
+      systemd:
+        name: docker
+        enabled: yes
+        state: started
+
+    - name: Criar rede Docker customizada para o Traefik
+      docker_network:
+        name: "{{ docker_network }}"
+        state: present
+
+    # --------------------------------------------------------------------------
+    # 5. Configuração do Traefik (Reverse Proxy + HTTPS Let's Encrypt)
+    # --------------------------------------------------------------------------
+    - name: Criar diretório de configuração do Traefik
+      file:
+        path: "{{ traefik_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Criar arquivo acme.json para certificados SSL com permissão restrita
+      file:
+        path: "{{ traefik_dir }}/acme.json"
+        state: touch
+        mode: '0600'
+
+    - name: Configurar traefik.yml
+      copy:
+        dest: "{{ traefik_dir }}/traefik.yml"
+        mode: '0644'
+        content: |
+          api:
+            dashboard: true
+            insecure: false
+
+          entryPoints:
+            web:
+              address: ":80"
+              http:
+                redirections:
+                  entryPoint:
+                    to: websecure
+                    scheme: https
+            websecure:
+              address: ":443"
+
+          providers:
+            docker:
+              endpoint: "unix:///var/run/docker.sock"
+              exposedByDefault: false
+              network: "{{ docker_network }}"
+
+          certificatesResolvers:
+            letsencrypt:
+              acme:
+                email: "{{ admin_email }}"
+                storage: "/acme.json"
+                httpChallenge:
+                  entryPoint: web
+
+    - name: Configurar docker-compose do Traefik
+      copy:
+        dest: "{{ traefik_dir }}/docker-compose.yml"
+        mode: '0644'
+        content: |
+          version: '3.8'
+
+          services:
+            traefik:
+              image: traefik:v2.10
+              container_name: traefik
+              restart: always
+              ports:
+                - "80:80"
+                - "443:443"
+              volumes:
+                - /var/run/docker.sock:/var/run/docker.sock:ro
+                - ./traefik.yml:/traefik.yml:ro
+                - ./acme.json:/acme.json
+              networks:
+                - {{ docker_network }}
+
+          networks:
+            {{ docker_network }}:
+              external: true
+
+    - name: Subir container do Traefik
+      command: docker compose up -d
+      args:
+        chdir: "{{ traefik_dir }}"
+
+    # --------------------------------------------------------------------------
+    # 6. Estrutura e Deployment da Aplicação Next.js
+    # --------------------------------------------------------------------------
+    - name: Criar diretório da aplicação Next.js
+      file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Criar docker-compose.yml da aplicação Next.js com rótulos do Traefik
+      copy:
+        dest: "{{ app_dir }}/docker-compose.yml"
+        mode: '0644'
+        content: |
+          version: '3.8'
+
+          services:
+            app:
+              image: sistema-vendas:latest
+              build:
+                context: .
+                dockerfile: Dockerfile
+              container_name: sistema_vendas_app
+              restart: always
+              env_file:
+                - .env
+              networks:
+                - {{ docker_network }}
+              labels:
+                - "traefik.enable=true"
+                - "traefik.http.routers.vendas.rule=Host(`{{ domain_name }}`)"
+                - "traefik.http.routers.vendas.entrypoints=websecure"
+                - "traefik.http.routers.vendas.tls.certresolver=letsencrypt"
+                - "traefik.http.services.vendas.loadbalancer.server.port=3000"
+
+          networks:
+            {{ docker_network }}:
+              external: true
+
+    - name: Criar template do arquivo .env da aplicação
+      copy:
+        dest: "{{ app_dir }}/.env.example"
+        mode: '0644'
+        content: |
+          NODE_ENV=production
+          PORT=3000
+          TURSO_DATABASE_URL=libsql://seu-banco.turso.io
+          TURSO_AUTH_TOKEN=seu_token_aqui
+          NEXTAUTH_SECRET=sua_chave_secreta_aqui
+          NEXTAUTH_URL=https://{{ domain_name }}
