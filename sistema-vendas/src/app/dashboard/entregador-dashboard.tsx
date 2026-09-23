@@ -2,9 +2,10 @@
 import Link from "next/link";
 
 const cards = [
-  { title: "Entregas atribuídas", href: "/entregas", description: "Suas entregas do dia" },
-  { title: "Status", href: "/entregas", description: "Atualizar status de uma entrega" },
-  { title: "Ocorrências", href: "/entregas", description: "Registrar problemas na entrega" },
+  { title: "Minhas entregas", href: "/entregas/minhas", description: "Ver pedidos assumidos e atualizar status" },
+  { title: "Entregas disponíveis", href: "/entregas/disponiveis", description: "Assumir novos pedidos para entrega" },
+  { title: "Relação de itens", href: "/entregas/relacao", description: "Conferir itens dos pedidos ainda não iniciados" },
+  { title: "Histórico", href: "/entregas/historico", description: "Consultar entregas encerradas" },
 ];
 
 export function EntregadorDashboard() {
