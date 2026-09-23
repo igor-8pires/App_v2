@@ -10,7 +10,7 @@ export interface LocationOption {
 export interface ProductOption {
   id: string
   name: string
-  sku: string
+  sku: number
   costPrice: number
 }
 
@@ -62,9 +62,12 @@ export async function getProducts(): Promise<ProductOption[]> {
     orderBy: { name: 'asc' },
   })
   return products.map((p) => ({
-    ...p,
-    costPrice: Number(p.costPrice),
-  }))
+  id: p.id,
+  name: p.name,
+  sku: Number(p.sku),
+  costPrice: Number(p.costPrice),
+}))
+
 }
 
 // 3. Busca a tabela de preços base cadastrados (Produto x Localidade)

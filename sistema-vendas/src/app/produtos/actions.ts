@@ -16,7 +16,7 @@ async function requireAdmin() {
 
 const productSchema = z.object({
   name: z.string().min(1, "Nome é obrigatório."),
-  sku: z.string().min(1, "SKU é obrigatório."),
+  sku: z.number().int().positive().optional(),
   categoryId: z.string().min(1, "Categoria é obrigatória."),
   costPrice: z.coerce.number().nonnegative("Custo não pode ser negativo."),
   description: z.string().optional(),
@@ -36,8 +36,9 @@ export async function createProductAction(input: z.infer<typeof productSchema>) 
   }
 
   try {
+    const { sku: _sku, ...productData } = parsed.data;
     const product = await prisma.product.create({
-      data: parsed.data,
+      data: productData,
     });
 
     await prisma.auditLog.create({

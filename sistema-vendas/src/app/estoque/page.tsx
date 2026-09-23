@@ -56,6 +56,7 @@ export default function GestaoEstoquePage({
   const [selectedProductId, setSelectedProductId] = useState('')
   const [movementType, setMovementType] = useState<'IN' | 'OUT' | 'ADJUSTMENT'>('IN')
   const [quantity, setQuantity] = useState('')
+  const [unitCost, setUnitCost] = useState('')
   const [reason, setReason] = useState('')
 
   // Produto selecionado no formulário para mostrar estoque atual
@@ -66,13 +67,24 @@ export default function GestaoEstoquePage({
     e.preventDefault()
     setFeedback(null)
 
-    const qtyNumber = parseInt(quantity, 10)
-    if (!selectedProductId || isNaN(qtyNumber) || qtyNumber <= 0 || !reason.trim()) {
+    const qtyNumber = quantity.trim() === '' ? undefined : Number(quantity)
+    const unitCostNumber = unitCost.trim() === '' ? undefined : Number(unitCost)
+    if (!selectedProductId || !reason.trim() || (movementType !== 'ADJUSTMENT' && (qtyNumber === undefined || !Number.isFinite(qtyNumber) || qtyNumber <= 0))) {
       setFeedback({ type: 'error', message: 'Preencha todos os campos corretamente.' })
       return
     }
 
-    if (movementType === 'OUT' && selectedProductInfo && selectedProductInfo.currentStock < qtyNumber) {
+    if (movementType === 'ADJUSTMENT' && qtyNumber === undefined && unitCostNumber === undefined) {
+      setFeedback({ type: 'error', message: 'Informe a quantidade, o custo ou ambos no ajuste.' })
+      return
+    }
+
+    if (movementType === 'IN' && unitCostNumber !== undefined && (!Number.isFinite(unitCostNumber) || unitCostNumber < 0)) {
+      setFeedback({ type: 'error', message: 'Informe um custo de lote válido.' })
+      return
+    }
+
+    if (movementType === 'OUT' && qtyNumber !== undefined && selectedProductInfo && selectedProductInfo.currentStock < qtyNumber) {
       setFeedback({
         type: 'error',
         message: `Estoque insuficiente! Saldo atual é de ${selectedProductInfo.currentStock} unidades.`,
@@ -84,68 +96,24 @@ export default function GestaoEstoquePage({
       const res = await createStockMovement({
         productId: selectedProductId,
         type: movementType,
-        quantity: qtyNumber,
+        enteredUnit: selectedProductInfo?.unit ?? 'UN',
+        enteredQuantity: qtyNumber,
+        unitCost: movementType === 'IN' || movementType === 'ADJUSTMENT' ? unitCostNumber : undefined,
         reason: reason.trim(),
       })
 
       if (res.success) {
         setFeedback({ type: 'success', message: 'Movimentação de estoque realizada com sucesso!' })
 
-        // Atualização reativa do estado local
-        const updatedSummary = summaryList.map((item) => {
-          if (item.productId === selectedProductId) {
-            let newStock = item.currentStock
-            if (movementType === 'IN') newStock += qtyNumber
-            if (movementType === 'OUT') newStock -= qtyNumber
-            if (movementType === 'ADJUSTMENT') newStock += qtyNumber
-
-            let newStatus: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' = 'IN_STOCK'
-            if (newStock <= 0) newStatus = 'OUT_OF_STOCK'
-            else if (newStock <= 10) newStatus = 'LOW_STOCK'
-
-            return {
-              ...item,
-              currentStock: newStock,
-              status: newStatus,
-              totalStockValue: newStock > 0 ? newStock * item.costPrice : 0,
-            }
-          }
-          return item
-        })
-
-        const newMovementRecord: StockMovementDetail = {
-          id: res.data?.id || String(Date.now()),
-          productId: selectedProductId,
-          productName: selectedProductInfo?.productName || 'Produto',
-          sku: selectedProductInfo?.sku || '-',
-          userId: 'usr_admin',
-          userName: 'Você (ADMIN)',
-          type: movementType,
-          quantity: qtyNumber,
-          reason: reason.trim(),
-          createdAt: new Date().toISOString(),
-        }
-
-        setSummaryList(updatedSummary)
-        setMovementsList([newMovementRecord, ...movementsList])
-
-        // Recalcula métricas
-        const totalItems = updatedSummary.reduce((acc, i) => acc + Math.max(0, i.currentStock), 0)
-        const lowStock = updatedSummary.filter((i) => i.status === 'LOW_STOCK').length
-        const outStock = updatedSummary.filter((i) => i.status === 'OUT_OF_STOCK').length
-        const totalVal = updatedSummary.reduce((acc, i) => acc + i.totalStockValue, 0)
-
-        setMetrics({
-          totalProducts: updatedSummary.length,
-          totalItemsInStock: totalItems,
-          lowStockCount: lowStock,
-          outOfStockCount: outStock,
-          totalStockValue: totalVal,
-        })
+        const updatedData = await getInventoryPageData()
+        setSummaryList(updatedData.summary)
+        setMovementsList(updatedData.movements)
+        setMetrics(updatedData.metrics)
 
         // Reset campos do formulário
         setSelectedProductId('')
         setQuantity('')
+        setUnitCost('')
         setReason('')
       } else {
         setFeedback({ type: 'error', message: res.error || 'Erro ao registrar movimentação.' })
@@ -157,7 +125,7 @@ export default function GestaoEstoquePage({
   const filteredSummary = summaryList.filter(
     (item) =>
       item.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(item.sku).toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.categoryName.toLowerCase().includes(searchQuery.toLowerCase())
   )
 
@@ -405,14 +373,36 @@ export default function GestaoEstoquePage({
               <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">Quantidade</label>
               <input
                 type="number"
-                min="1"
-                placeholder="Ex: 50"
+                min={movementType === 'ADJUSTMENT' ? undefined : '1'}
+                placeholder={movementType === 'ADJUSTMENT' ? 'Ex: -2, 2 ou deixe vazio' : 'Ex: 50'}
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 required
                 className="w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
+
+            {(movementType === 'IN' || movementType === 'ADJUSTMENT') && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                  Custo do lote por {selectedProductInfo?.unit ?? 'unidade'} (R$)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="Ex: 12,50"
+                  value={unitCost}
+                  onChange={(e) => setUnitCost(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  {movementType === 'ADJUSTMENT'
+                    ? 'Informe para substituir o custo atual do produto.'
+                    : 'Informado em uma entrada, recalcula o custo médio do produto.'}
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
@@ -493,7 +483,10 @@ export default function GestaoEstoquePage({
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-center font-bold text-gray-900">
-                        {m.type === 'OUT' ? `-${m.quantity}` : `+${m.quantity}`}
+                        {(() => {
+                          const effectiveQuantity = m.type === 'OUT' ? -Math.abs(m.quantity) : m.quantity
+                          return effectiveQuantity > 0 ? `+${effectiveQuantity}` : effectiveQuantity
+                        })()}
                       </td>
                       <td className="py-2.5 px-3 text-xs text-gray-600">
                         {m.reason}

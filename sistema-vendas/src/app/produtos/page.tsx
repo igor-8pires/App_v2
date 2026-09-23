@@ -17,12 +17,13 @@ export default async function ProdutosPage({
   const isAdmin = session.user.role === "ADMIN";
   const { q } = await searchParams;
 
+  const numericSku = Number(q);
   const products = await prisma.product.findMany({
     where: q
       ? {
           OR: [
             { name: { contains: q } },
-            { sku: { contains: q } },
+            ...(Number.isInteger(numericSku) ? [{ sku: numericSku }] : []),
           ],
         }
       : {},

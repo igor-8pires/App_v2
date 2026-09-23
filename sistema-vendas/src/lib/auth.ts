@@ -7,6 +7,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   trustHost: true,
   session: {
     strategy: "jwt",
+    maxAge: 15,
   },
   pages: {
     signIn: "/login",
@@ -26,21 +27,27 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     }),
   ],
   callbacks: {
-    // Copia role/id do usuário pro token, no momento do login
     jwt: async ({ token, user }) => {
       if (user) {
         token.id = user.id;
         token.role = user.role;
       }
+
       return token;
     },
-    // Copia role/id do token pra sessão, disponível em toda a app
+
     session: async ({ session, token }) => {
       if (session.user) {
         session.user.id = token.id as string;
-        session.user.role = token.role as "ADMIN" | "VENDEDOR" | "ENTREGADOR";
+        session.user.role = token.role as
+          | "ADMIN"
+          | "VENDEDOR"
+          | "ENTREGADOR";
       }
+
       return session;
     },
+
+    authorized: async ({ auth }) => Boolean(auth?.user?.id && auth.user.role),
   },
 });

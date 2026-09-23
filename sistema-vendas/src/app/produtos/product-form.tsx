@@ -16,7 +16,7 @@ type ProductFormProps = {
   product?: {
     id: string;
     name: string;
-    sku: string;
+    sku: number;
     categoryId: string;
     costPrice: number;
     description: string | null;
@@ -28,7 +28,6 @@ export function ProductForm({ categories, product }: ProductFormProps) {
   const isEditing = Boolean(product);
 
   const [name, setName] = useState(product?.name ?? "");
-  const [sku, setSku] = useState(product?.sku ?? "");
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? "");
   const [costPrice, setCostPrice] = useState(product?.costPrice ?? 0);
   const [description, setDescription] = useState(product?.description ?? "");
@@ -59,13 +58,19 @@ export function ProductForm({ categories, product }: ProductFormProps) {
     e.preventDefault();
     setError(null);
 
-    if (!name || !sku || !categoryId) {
-      setError("Preencha nome, SKU e categoria.");
+    if (!name || !categoryId) {
+      setError("Preencha nome e categoria.");
       return;
     }
 
     setSaving(true);
-    const payload = { name, sku, categoryId, costPrice, description };
+    const payload = {
+      name,
+      ...(isEditing && product ? { sku: Number(product.sku) } : {}),
+      categoryId,
+      costPrice,
+      description,
+    };
 
     const result = isEditing
       ? await updateProductAction(product!.id, payload)
@@ -100,15 +105,17 @@ export function ProductForm({ categories, product }: ProductFormProps) {
         />
       </div>
 
-      <div>
-        <label className="text-sm font-medium">SKU</label>
-        <input
-          type="text"
-          value={sku}
-          onChange={(e) => setSku(e.target.value)}
-          className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-        />
-      </div>
+      {isEditing && (
+        <div>
+          <label className="text-sm font-medium">SKU</label>
+          <input
+            type="text"
+            value={product?.sku ?? ""}
+            readOnly
+            className="mt-1 w-full rounded-md border bg-gray-50 px-3 py-2 text-sm text-gray-500"
+          />
+        </div>
+      )}
 
       <div>
         <label className="text-sm font-medium">Categoria</label>

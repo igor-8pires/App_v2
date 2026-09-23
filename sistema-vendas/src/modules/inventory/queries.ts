@@ -4,25 +4,32 @@ export interface InventoryItem {
   id: string
   productId: string
   productName: string
-  sku: string
+  sku: number
   categoryName: string
   costPrice: number
   currentStock: number
   status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK'
   totalStockValue: number
+  unit: string
+  purchaseUnit: string | null
+  unitsPerPurchaseUnit: number | null
 }
 
 export interface StockMovementDetail {
   id: string
   productId: string
   productName: string
-  sku: string
+  sku: number
+  unit: string
   userId: string
   userName: string
   orderId?: string | null
   type: 'IN' | 'OUT' | 'ADJUSTMENT'
   quantity: number
-  reason: string
+  enteredUnit: string | null
+  enteredQuantity: number | null
+  unitCost: number | null
+  reason: string | null
   createdAt: string
 }
 
@@ -49,10 +56,8 @@ export async function getInventorySummary(): Promise<InventoryItem[]> {
 
   return products.map((product) => {
     const currentStock = product.stockMovements.reduce((acc, m) => {
-      if (m.type === 'IN') return acc + m.quantity
       if (m.type === 'OUT') return acc - m.quantity
-      if (m.type === 'ADJUSTMENT') return acc + m.quantity
-      return acc
+      return acc + m.quantity
     }, 0)
 
     let status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' = 'IN_STOCK'
@@ -69,12 +74,15 @@ export async function getInventorySummary(): Promise<InventoryItem[]> {
       id: product.id,
       productId: product.id,
       productName: product.name,
-      sku: product.sku,
+      sku: Number(product.sku),
       categoryName: product.category?.name || 'Sem categoria',
       costPrice,
       currentStock,
       status,
       totalStockValue,
+      unit: product.unit,
+      purchaseUnit: product.purchaseUnit,
+      unitsPerPurchaseUnit: product.unitsPerPurchaseUnit,
     }
   })
 }
@@ -87,7 +95,7 @@ export async function getStockMovements(limit = 100): Promise<StockMovementDetai
     take: limit,
     orderBy: { createdAt: 'desc' },
     include: {
-      product: { select: { name: true, sku: true } },
+      product: { select: { name: true, sku: true, unit: true } },
       user: { select: { name: true } },
     },
   })
@@ -96,12 +104,16 @@ export async function getStockMovements(limit = 100): Promise<StockMovementDetai
     id: m.id,
     productId: m.productId,
     productName: m.product?.name || 'Produto Removido',
-    sku: m.product?.sku || '-',
+    sku: Number(m.product?.sku || 0),
+    unit: m.product?.unit || 'UN',
     userId: m.userId,
     userName: m.user?.name || 'Sistema',
     orderId: m.orderId,
     type: m.type as 'IN' | 'OUT' | 'ADJUSTMENT',
     quantity: m.quantity,
+    enteredUnit: m.enteredUnit,
+    enteredQuantity: m.enteredQuantity,
+    unitCost: m.unitCost,
     reason: m.reason,
     createdAt: m.createdAt.toISOString(),
   }))

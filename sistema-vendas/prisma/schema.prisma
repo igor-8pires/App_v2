@@ -11,6 +11,7 @@ datasource db {
   provider = "sqlite"
   url      = env("DATABASE_URL")
 }
+
 // ----------------------------------------------------------------------------
 // Enums
 // ----------------------------------------------------------------------------
@@ -80,14 +81,13 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  // Relações por papel
-  sellerProfile     SellerProfile?
-  quantityDiscounts QuantityDiscount[]
-  ordersAsSeller    Order[]              @relation("OrderSeller")
-  deliveriesAsCourier Delivery[]         @relation("DeliveryCourier")
-  stockMovements    StockMovement[]
+  sellerProfile       SellerProfile?
+  quantityDiscounts   QuantityDiscount[]
+  ordersAsSeller      Order[]               @relation("OrderSeller")
+  deliveriesAsCourier Delivery[]            @relation("DeliveryCourier")
+  stockMovements      StockMovement[]
   deliveryOccurrences DeliveryOccurrence[]
-  auditLogs         AuditLog[]
+  auditLogs           AuditLog[]
 
   @@index([role])
 }
@@ -108,15 +108,22 @@ model Category {
 }
 
 model Product {
-  id          String   @id @default(cuid())
+  id          String   @unique @default(cuid())
   categoryId  String
   name        String
-  sku         String   @unique
+  sku         Int      @id @default(autoincrement())
   description String?
   costPrice   Float
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  // Unidade em que o estoque é contado e exibido (ex: "UN", "KG", "L")
+  unit                 String  @default("UN")
+  // Unidade em que o produto costuma ser comprado, se diferente da unit (ex: "CAIXA")
+  purchaseUnit         String?
+  // Fator de conversão: 1 purchaseUnit = quantos "unit" (ex: 1 CAIXA = 12 UN -> 12)
+  unitsPerPurchaseUnit Float?
 
   category       Category        @relation(fields: [categoryId], references: [id])
   basePrices     BasePrice[]
@@ -217,23 +224,23 @@ model QuantityDiscount {
 // ----------------------------------------------------------------------------
 
 model Order {
-  id                    String      @id @default(cuid())
-  customerId            String
-  sellerId              String
-  status                OrderStatus @default(DRAFT)
-  defaultMarginPercent  Float
-  appliedMarginPercent  Float
-  subtotal              Float
-  discount              Float
-  total                 Float
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
+  id                   String      @id @default(cuid())
+  customerId           String
+  sellerId             String
+  status               OrderStatus @default(DRAFT)
+  defaultMarginPercent Float
+  appliedMarginPercent Float
+  subtotal             Float
+  discount             Float
+  total                Float
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
 
-  customer   Customer        @relation(fields: [customerId], references: [id])
-  seller     User            @relation("OrderSeller", fields: [sellerId], references: [id])
-  items      OrderItem[]
-  payments   Payment[]
-  deliveries Delivery[]
+  customer       Customer        @relation(fields: [customerId], references: [id])
+  seller         User            @relation("OrderSeller", fields: [sellerId], references: [id])
+  items          OrderItem[]
+  payments       Payment[]
+  deliveries     Delivery[]
   stockMovements StockMovement[]
 
   @@index([customerId])
@@ -242,16 +249,16 @@ model Order {
 }
 
 model OrderItem {
-  id                       String   @id @default(cuid())
-  orderId                  String
-  productId                String
-  quantity                 Int
-  basePrice                Float
-  marginPercent            Float
-  quantityDiscountPercent  Float
-  unitPrice                Float
-  total                    Float
-  createdAt                DateTime @default(now())
+  id                      String   @id @default(cuid())
+  orderId                 String
+  productId               String
+  quantity                Int
+  basePrice               Float
+  marginPercent           Float
+  quantityDiscountPercent Float
+  unitPrice               Float
+  total                   Float
+  createdAt               DateTime @default(now())
 
   order   Order   @relation(fields: [orderId], references: [id])
   product Product @relation(fields: [productId], references: [id])
@@ -288,6 +295,14 @@ model StockMovement {
   reason    String?
   createdAt DateTime          @default(now())
 
+  // Unidade em que o lançamento foi digitado (pode ser a unit base do
+  // produto, ou a purchaseUnit)
+  enteredUnit     String?
+  // Quantidade digitada nessa unidade, antes da conversão pra base
+  enteredQuantity Float?
+  // Custo por unidade base daquele lote (só em entradas / type = IN)
+  unitCost        Float?
+
   product Product @relation(fields: [productId], references: [id])
   user    User    @relation(fields: [userId], references: [id])
   order   Order?  @relation(fields: [orderId], references: [id])
@@ -301,19 +316,19 @@ model StockMovement {
 // ----------------------------------------------------------------------------
 
 model Delivery {
-  id           String         @id @default(cuid())
-  orderId      String
-  courierId    String?
-  status       DeliveryStatus @default(ASSIGNED)
-  assignedAt   DateTime?
-  startedAt    DateTime?
-  deliveredAt  DateTime?
-  notes        String?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id          String         @id @default(cuid())
+  orderId     String
+  courierId   String?
+  status      DeliveryStatus @default(ASSIGNED)
+  assignedAt  DateTime?
+  startedAt   DateTime?
+  deliveredAt DateTime?
+  notes       String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 
-  order       Order                 @relation(fields: [orderId], references: [id])
-  courier     User?                 @relation("DeliveryCourier", fields: [courierId], references: [id])
+  order       Order                @relation(fields: [orderId], references: [id])
+  courier     User?                @relation("DeliveryCourier", fields: [courierId], references: [id])
   occurrences DeliveryOccurrence[]
 
   @@index([orderId])
