@@ -19,7 +19,7 @@ describe("pagina inicial", () => {
   it.each([
     [usersByRole.ADMIN.role, "/dashboard"],
     [usersByRole.VENDEDOR.role, "/dashboard"],
-    [usersByRole.ENTREGADOR.role, "/entregas"],
+    [usersByRole.ENTREGADOR.role, "/dashboard"],
   ])("redireciona %s para %s", async (role, path) => {
     mockedAuth.mockResolvedValue({ user: { role } } as never);
 

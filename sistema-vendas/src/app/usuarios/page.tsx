@@ -1,14 +1,15 @@
 import { redirect } from "next/navigation";
+import type { OrderStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const revenueStatuses = [
+const revenueStatuses: OrderStatus[] = [
   "CONFIRMED",
   "SEPARATING",
   "READY_FOR_DELIVERY",
   "OUT_FOR_DELIVERY",
   "DELIVERED",
-] as const;
+];
 
 function formatBRL(value: number) {
   return value.toLocaleString("pt-BR", {
@@ -93,6 +94,12 @@ export default async function UsuariosPage() {
             {sellers.map((seller) => {
               const revenue = revenueMap.get(seller.id);
               const profile = seller.sellerProfile;
+              const orderCount =
+                revenue && typeof revenue._count !== "boolean"
+                  ? revenue._count?._all ?? 0
+                  : 0;
+              const totalRevenue = revenue?._sum?.total ?? 0;
+              const averageMargin = revenue?._avg?.appliedMarginPercent;
 
               return (
                 <tr key={seller.id} className="border-b last:border-0">
@@ -100,14 +107,14 @@ export default async function UsuariosPage() {
                     <p className="font-medium text-gray-900">{seller.name}</p>
                     <p className="text-xs text-gray-500">{seller.email}</p>
                   </td>
-                  <td className="px-4 py-3">{revenue?._count._all ?? 0}</td>
+                  <td className="px-4 py-3">{orderCount}</td>
                   <td className="px-4 py-3 font-medium">
-                    {formatBRL(revenue?._sum.total ?? 0)}
+                    {formatBRL(totalRevenue)}
                   </td>
                   <td className="px-4 py-3">
-                    {revenue?._avg.appliedMarginPercent == null
+                    {averageMargin == null
                       ? "-"
-                      : `${revenue._avg.appliedMarginPercent.toFixed(1)}%`}
+                      : `${averageMargin.toFixed(1)}%`}
                   </td>
                   <td className="px-4 py-3">
                     {profile ? `${profile.defaultMarginPercent}%` : "Não configurada"}
