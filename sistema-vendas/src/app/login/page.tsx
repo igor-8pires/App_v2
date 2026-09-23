@@ -16,22 +16,37 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
 
-    const result = await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
-    });
+    try {
+      const result = await signIn("credentials", {
+        email,
+        password,
+        redirect: false,
+      });
 
-    setLoading(false);
+      if (!result || result.error) {
+        setError("Email ou senha inválidos.");
+        return;
+      }
 
-    if (!result || result.error) {
-      setError("Email ou senha inválidos.");
-      return;
+      const callbackUrl = new URLSearchParams(window.location.search).get("callbackUrl");
+      let destination = "/";
+      if (callbackUrl) {
+        try {
+          const url = new URL(callbackUrl, window.location.origin);
+          if (url.origin === window.location.origin) {
+            destination = `${url.pathname}${url.search}${url.hash}`;
+          }
+        } catch {
+          destination = "/";
+        }
+      }
+      router.push(destination);
+      router.refresh();
+    } catch {
+      setError("Não foi possível concluir o login. Tente novamente.");
+    } finally {
+      setLoading(false);
     }
-
-    // O page.tsx da raiz decide pra onde ir, conforme a role da sessão
-    router.push("/");
-    router.refresh();
   }
 
   return (

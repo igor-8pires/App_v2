@@ -116,7 +116,12 @@ export async function updateProductAction(
 }
 
 export async function toggleProductActiveAction(productId: string) {
-  const user = await requireAdmin();
+  let user;
+  try {
+    user = await requireAdmin();
+  } catch {
+    return { error: "Não autorizado." };
+  }
 
   const product = await prisma.product.findUnique({ where: { id: productId } });
   if (!product) throw new Error("Produto não encontrado.");

@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createCustomerAction, updateCustomerAction } from "./actions";
+import { getLoginUrl } from "@/lib/client-auth";
 
 type LocationOption = { id: string; label: string };
 
@@ -36,6 +37,10 @@ export function CustomerForm({ locations, customer }: CustomerFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  function goToLogin() {
+    router.push(getLoginUrl());
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -48,13 +53,23 @@ export function CustomerForm({ locations, customer }: CustomerFormProps) {
     setSaving(true);
     const payload = { name, document, phone, email, address, locationId, notes };
 
-    const result = isEditing
-      ? await updateCustomerAction(customer!.id, payload)
-      : await createCustomerAction(payload);
-
-    setSaving(false);
+    let result;
+    try {
+      result = isEditing
+        ? await updateCustomerAction(customer!.id, payload)
+        : await createCustomerAction(payload);
+    } catch {
+      goToLogin();
+      return;
+    } finally {
+      setSaving(false);
+    }
 
     if (result.error) {
+      if (result.error === "Não autorizado.") {
+        goToLogin();
+        return;
+      }
       setError(result.error);
       return;
     }

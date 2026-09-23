@@ -7,7 +7,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   trustHost: true,
   session: {
     strategy: "jwt",
-    maxAge: 15,
+    maxAge: 8 * 60 * 60,
   },
   pages: {
     signIn: "/login",
@@ -48,6 +48,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return session;
     },
 
-    authorized: async ({ auth }) => Boolean(auth?.user?.id && auth.user.role),
+    authorized: async ({ auth, request }) => {
+      if (request.headers.has("next-action")) return true;
+
+      return Boolean(auth?.user?.id && auth.user.role);
+    },
   },
 });

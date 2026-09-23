@@ -10,6 +10,7 @@ const itemSchema = z.object({
   productId: z.string().min(1),
   quantity: z.coerce.number().int().positive(),
   marginPercent: z.coerce.number().optional(),
+  finalUnitPrice: z.coerce.number().positive().optional(),
 });
 
 export async function calculateItemPriceAction(input: {
@@ -17,6 +18,7 @@ export async function calculateItemPriceAction(input: {
   productId: string;
   quantity: number;
   marginPercent?: number;
+  finalUnitPrice?: number;
 }) {
   const session = await auth();
 
@@ -31,6 +33,7 @@ export async function calculateItemPriceAction(input: {
       productId: input.productId,
       quantity: input.quantity,
       requestedMarginPercent: input.marginPercent,
+      requestedUnitPrice: input.finalUnitPrice,
     });
     return { data };
   } catch (error) {
@@ -76,6 +79,7 @@ export async function createOrderAction(
           productId: item.productId,
           quantity: item.quantity,
           requestedMarginPercent: item.marginPercent,
+          requestedUnitPrice: item.finalUnitPrice,
         }),
       ),
     );

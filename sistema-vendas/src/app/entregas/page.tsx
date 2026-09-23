@@ -20,6 +20,13 @@ const statusColors: Record<string, string> = {
   CANCELLED: "bg-red-100 text-red-700",
 };
 
+function formatBRL(value: number) {
+  return value.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
+}
+
 export default async function EntregasPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
@@ -91,15 +98,39 @@ async function EntregadorView({ entregadorId }: { entregadorId: string }) {
   const [available, mine] = await Promise.all([
     prisma.delivery.findMany({
       where: { courierId: null, status: "ASSIGNED" },
-      include: { order: { include: { customer: true } } },
+      include: {
+        order: {
+          include: { customer: true, items: { include: { product: true } } },
+        },
+      },
       orderBy: { createdAt: "asc" },
     }),
     prisma.delivery.findMany({
       where: { courierId: entregadorId, status: { in: ["ASSIGNED", "OUT_FOR_DELIVERY"] } },
-      include: { order: { include: { customer: true } } },
+      include: {
+        order: {
+          include: { customer: true, items: { include: { product: true } } },
+        },
+      },
       orderBy: { createdAt: "asc" },
     }),
   ]);
+
+  const consolidatedItems = new Map<
+    string,
+    { productName: string; quantity: number; total: number }
+  >();
+
+  for (const delivery of mine) {
+    for (const item of delivery.order.items) {
+      const current = consolidatedItems.get(item.productId);
+      consolidatedItems.set(item.productId, {
+        productName: item.product.name,
+        quantity: (current?.quantity ?? 0) + item.quantity,
+        total: (current?.total ?? 0) + item.total,
+      });
+    }
+  }
 
   return (
     <main className="p-8 space-y-10">
@@ -123,6 +154,17 @@ async function EntregadorView({ entregadorId }: { entregadorId: string }) {
                 <p className="text-sm text-gray-500">
                   {delivery.order.customer.address ?? "Endereço não informado"}
                 </p>
+                <div className="mt-3 border-t pt-3 text-sm text-gray-600">
+                  <p className="font-medium text-gray-800">Itens</p>
+                  {delivery.order.items.map((item) => (
+                    <p key={item.id}>
+                      {item.quantity}x {item.product.name} — {formatBRL(item.total)}
+                    </p>
+                  ))}
+                  <p className="mt-1 font-medium text-gray-800">
+                    Total: {formatBRL(delivery.order.total)}
+                  </p>
+                </div>
                 <span
                   className={`mt-1 inline-block rounded-full px-2 py-1 text-xs font-medium ${statusColors[delivery.status]}`}
                 >
@@ -135,7 +177,13 @@ async function EntregadorView({ entregadorId }: { entregadorId: string }) {
                   <form
                     action={async () => {
                       "use server";
-                      await updateDeliveryStatusAction(delivery.id, "OUT_FOR_DELIVERY");
+                      const result = await updateDeliveryStatusAction(
+                        delivery.id,
+                        "OUT_FOR_DELIVERY",
+                      );
+                      if (result?.error === "Não autorizado.") {
+                        redirect("/login?callbackUrl=%2Fentregas");
+                      }
                     }}
                   >
                     <button className="rounded-md bg-purple-600 px-3 py-1.5 text-sm font-medium text-white">
@@ -149,7 +197,13 @@ async function EntregadorView({ entregadorId }: { entregadorId: string }) {
                     <form
                       action={async () => {
                         "use server";
-                        await updateDeliveryStatusAction(delivery.id, "DELIVERED");
+                        const result = await updateDeliveryStatusAction(
+                          delivery.id,
+                          "DELIVERED",
+                        );
+                        if (result?.error === "Não autorizado.") {
+                          redirect("/login?callbackUrl=%2Fentregas");
+                        }
                       }}
                     >
                       <button className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white">
@@ -159,7 +213,13 @@ async function EntregadorView({ entregadorId }: { entregadorId: string }) {
                     <form
                       action={async () => {
                         "use server";
-                        await updateDeliveryStatusAction(delivery.id, "FAILED");
+                        const result = await updateDeliveryStatusAction(
+                          delivery.id,
+                          "FAILED",
+                        );
+                        if (result?.error === "Não autorizado.") {
+                          redirect("/login?callbackUrl=%2Fentregas");
+                        }
                       }}
                     >
                       <button className="rounded-md border px-3 py-1.5 text-sm font-medium text-red-600">
@@ -172,6 +232,32 @@ async function EntregadorView({ entregadorId }: { entregadorId: string }) {
             </div>
           ))}
         </div>
+
+        {mine.length > 0 && (
+          <section className="mt-8 rounded-lg border bg-white p-4">
+            <h2 className="text-lg font-medium">Relação consolidada das entregas assumidas</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="border-b bg-gray-50 text-left text-gray-500">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Item</th>
+                    <th className="px-3 py-2 font-medium">Quantidade total</th>
+                    <th className="px-3 py-2 font-medium">Valor total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...consolidatedItems.values()].map((item) => (
+                    <tr key={item.productName} className="border-b last:border-0">
+                      <td className="px-3 py-2">{item.productName}</td>
+                      <td className="px-3 py-2">{item.quantity}</td>
+                      <td className="px-3 py-2 font-medium">{formatBRL(item.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </div>
 
       <div>
@@ -197,12 +283,26 @@ async function EntregadorView({ entregadorId }: { entregadorId: string }) {
                 <p className="text-sm text-gray-500">
                   {delivery.order.customer.address ?? "Endereço não informado"}
                 </p>
+                <div className="mt-3 border-t pt-3 text-sm text-gray-600">
+                  <p className="font-medium text-gray-800">Itens</p>
+                  {delivery.order.items.map((item) => (
+                    <p key={item.id}>
+                      {item.quantity}x {item.product.name} — {formatBRL(item.total)}
+                    </p>
+                  ))}
+                  <p className="mt-1 font-medium text-gray-800">
+                    Total: {formatBRL(delivery.order.total)}
+                  </p>
+                </div>
               </div>
 
               <form
                 action={async () => {
                   "use server";
-                  await assignDeliveryAction(delivery.id);
+                  const result = await assignDeliveryAction(delivery.id);
+                  if (result?.error === "Não autorizado.") {
+                    redirect("/login?callbackUrl=%2Fentregas");
+                  }
                 }}
               >
                 <button className="rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white">

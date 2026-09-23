@@ -109,7 +109,10 @@ export default async function ProdutosPage({
                       <form
                         action={async () => {
                           "use server";
-                          await toggleProductActiveAction(product.id);
+                          const result = await toggleProductActiveAction(product.id);
+                          if (result?.error === "Não autorizado.") {
+                            redirect("/login?callbackUrl=%2Fprodutos");
+                          }
                         }}
                       >
                         <button className="text-xs text-gray-600 hover:underline">

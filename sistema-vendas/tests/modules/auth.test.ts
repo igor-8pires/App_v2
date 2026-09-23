@@ -1,5 +1,5 @@
 type AuthConfig = {
-  session: { strategy: string };
+  session: { strategy: string; maxAge: number };
   pages: { signIn: string };
   providers: Array<{ id: string }>;
   callbacks: {
@@ -46,7 +46,10 @@ const mockAuthConfig = (
 
 describe("configuração do auth", () => {
   it("configura login por credenciais e sessão JWT", () => {
-    expect(mockAuthConfig.session).toEqual({ strategy: "jwt" });
+    expect(mockAuthConfig.session).toEqual({
+      strategy: "jwt",
+      maxAge: 8 * 60 * 60,
+    });
     expect(mockAuthConfig.pages).toEqual({ signIn: "/login" });
     expect(mockAuthConfig.providers).toHaveLength(1);
     expect(mockAuthConfig.providers[0].id).toBe("credentials");

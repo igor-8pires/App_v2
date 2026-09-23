@@ -66,6 +66,7 @@ export default async function PedidosPage() {
         <table className="w-full text-sm">
           <thead className="border-b bg-gray-50 text-left text-gray-500">
             <tr>
+              <th className="px-4 py-3 font-medium">Pedido</th>
               <th className="px-4 py-3 font-medium">Cliente</th>
               {isAdmin && <th className="px-4 py-3 font-medium">Vendedor</th>}
               <th className="px-4 py-3 font-medium">Status</th>
@@ -76,13 +77,21 @@ export default async function PedidosPage() {
           <tbody>
             {orders.length === 0 && (
               <tr>
-                <td colSpan={isAdmin ? 5 : 4} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={isAdmin ? 6 : 5} className="px-4 py-8 text-center text-gray-400">
                   Nenhum pedido encontrado.
                 </td>
               </tr>
             )}
             {orders.map((order) => (
               <tr key={order.id} className="border-b last:border-0 hover:bg-gray-50">
+                <td className="px-4 py-3">
+                  <Link
+                    href={`/pedidos/${order.id}`}
+                    className="font-medium text-blue-700 hover:underline"
+                  >
+                    #{order.id.slice(-6).toUpperCase()}
+                  </Link>
+                </td>
                 <td className="px-4 py-3">{order.customer.name}</td>
                 {isAdmin && <td className="px-4 py-3">{order.seller.name}</td>}
                 <td className="px-4 py-3">

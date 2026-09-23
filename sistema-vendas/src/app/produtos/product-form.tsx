@@ -8,6 +8,7 @@ import {
   updateProductAction,
   createCategoryAction,
 } from "./actions";
+import { getLoginUrl } from "@/lib/client-auth";
 
 type Category = { id: string; name: string };
 
@@ -39,11 +40,25 @@ export function ProductForm({ categories, product }: ProductFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  function goToLogin() {
+    router.push(getLoginUrl());
+  }
+
   async function handleCreateCategory() {
     if (!newCategoryName.trim()) return;
 
-    const result = await createCategoryAction({ name: newCategoryName.trim() });
+    let result;
+    try {
+      result = await createCategoryAction({ name: newCategoryName.trim() });
+    } catch {
+      goToLogin();
+      return;
+    }
     if (result.error || !result.category) {
+      if (result.error === "Não autorizado.") {
+        goToLogin();
+        return;
+      }
       setError(result.error ?? "Erro ao criar categoria.");
       return;
     }
@@ -72,13 +87,23 @@ export function ProductForm({ categories, product }: ProductFormProps) {
       description,
     };
 
-    const result = isEditing
-      ? await updateProductAction(product!.id, payload)
-      : await createProductAction(payload);
-
-    setSaving(false);
+    let result;
+    try {
+      result = isEditing
+        ? await updateProductAction(product!.id, payload)
+        : await createProductAction(payload);
+    } catch {
+      goToLogin();
+      return;
+    } finally {
+      setSaving(false);
+    }
 
     if (result.error) {
+      if (result.error === "Não autorizado.") {
+        goToLogin();
+        return;
+      }
       setError(result.error);
       return;
     }

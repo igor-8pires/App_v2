@@ -118,12 +118,14 @@ export async function calculateItemPrice({
   productId,
   quantity,
   requestedMarginPercent,
+  requestedUnitPrice,
 }: {
   sellerId: string;
   customerId: string;
   productId: string;
   quantity: number;
   requestedMarginPercent?: number | null;
+  requestedUnitPrice?: number | null;
 }) {
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw new PricingError("Quantidade deve ser um número inteiro maior que zero.");
@@ -158,18 +160,44 @@ export async function calculateItemPrice({
     );
   }
 
-  const marginPercent = resolveMarginPercent({
-    sellerConfig: sellerProfile,
-    requestedMarginPercent,
-  });
-
   const discountPercent = await getQuantityDiscountPercent(sellerId, quantity);
+  const standardPrice = calculateFinalPrice({
+    basePrice: basePriceRecord.price,
+    marginPercent: sellerProfile.defaultMarginPercent,
+    discountPercent,
+  }).unitPrice;
 
-  const { unitPrice } = calculateFinalPrice({
+  let marginPercent: number;
+  const priceWasEdited =
+    requestedUnitPrice != null && Math.abs(requestedUnitPrice - standardPrice) > 0.005;
+
+  if (requestedUnitPrice != null) {
+    if (!Number.isFinite(requestedUnitPrice) || requestedUnitPrice <= 0) {
+      throw new PricingError("O preço final deve ser maior que zero.");
+    }
+
+    const discountFactor = 1 - discountPercent / 100;
+    const priceBeforeDiscount = requestedUnitPrice / discountFactor;
+    const derivedMarginPercent =
+      ((priceBeforeDiscount / basePriceRecord.price) - 1) * 100;
+
+    marginPercent = resolveMarginPercent({
+      sellerConfig: sellerProfile,
+      requestedMarginPercent: derivedMarginPercent,
+    });
+  } else {
+    marginPercent = resolveMarginPercent({
+      sellerConfig: sellerProfile,
+      requestedMarginPercent,
+    });
+  }
+
+  const calculatedPrice = calculateFinalPrice({
     basePrice: basePriceRecord.price,
     marginPercent,
     discountPercent,
   });
+  const unitPrice = requestedUnitPrice ?? calculatedPrice.unitPrice;
 
   const availableStock = await getProductStock(productId);
 
@@ -182,6 +210,8 @@ export async function calculateItemPrice({
     discountPercent,
     unitPrice,
     total: unitPrice * quantity,
+    standardPrice,
+    priceWasEdited,
     availableStock,
     stockOk: availableStock >= quantity,
     defaultMarginPercent: sellerProfile.defaultMarginPercent,

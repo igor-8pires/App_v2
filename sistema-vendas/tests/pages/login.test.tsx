@@ -14,7 +14,9 @@ describe("pagina de login", () => {
   const refresh = jest.fn();
 
   beforeEach(() => {
+    jest.clearAllMocks();
     mockedUseRouter.mockReturnValue({ push, refresh } as never);
+    window.history.replaceState({}, "", "/login");
   });
 
   it("exibe erro quando as credenciais sao invalidas", async () => {
@@ -33,8 +35,8 @@ describe("pagina de login", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("redireciona apos login bem-sucedido", async () => {
-    mockedSignIn.mockResolvedValue({ error: null } as never);
+  it("exibe erro quando o servidor rejeita o login", async () => {
+    mockedSignIn.mockRejectedValue(new Error("unexpected response"));
     render(<LoginPage />);
 
     fireEvent.change(screen.getByLabelText("Email"), {
@@ -45,7 +47,32 @@ describe("pagina de login", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Não foi possível concluir o login. Tente novamente."),
+      ).toBeInTheDocument(),
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("redireciona para a pagina solicitada apos login bem-sucedido", async () => {
+    mockedSignIn.mockResolvedValue({ error: null } as never);
+    window.history.replaceState(
+      {},
+      "",
+      "/login?callbackUrl=%2Fpedidos%2Fnovo",
+    );
+    render(<LoginPage />);
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "correta" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/pedidos/novo"));
     expect(refresh).toHaveBeenCalled();
   });
 });

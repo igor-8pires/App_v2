@@ -1,9 +1,10 @@
 // src/app/pedidos/novo/new-order-form.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { calculateItemPriceAction, createOrderAction } from "./actions";
+import { getLoginUrl } from "@/lib/client-auth";
 
 type Option = { id: string; name: string };
 
@@ -23,6 +24,8 @@ type CartItem = {
   discountPercent: number;
   unitPrice: number;
   total: number;
+  standardPrice: number;
+  priceWasEdited: boolean;
 };
 
 function formatBRL(value: number) {
@@ -43,13 +46,46 @@ export function NewOrderForm({
   const [customerId, setCustomerId] = useState("");
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [marginPercent, setMarginPercent] = useState(
-    sellerProfile.defaultMarginPercent,
-  );
+  const [finalUnitPrice, setFinalUnitPrice] = useState<number | "">("");
   const [items, setItems] = useState<CartItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loadingItem, setLoadingItem] = useState(false);
+  const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
+  const [editingQuantity, setEditingQuantity] = useState(1);
+  const [editingUnitPrice, setEditingUnitPrice] = useState<number | "">("");
+  const [editingMarginPercent, setEditingMarginPercent] = useState<number | "">(
+    "",
+  );
   const [confirming, setConfirming] = useState(false);
+
+  function goToLogin() {
+    router.push(getLoginUrl());
+  }
+
+  useEffect(() => {
+    if (!customerId || !productId || quantity <= 0) {
+      return;
+    }
+
+    let cancelled = false;
+
+    calculateItemPriceAction({
+      customerId,
+      productId,
+      quantity,
+    })
+      .then((result) => {
+        if (cancelled || result.error || !result.data) return;
+        setFinalUnitPrice(result.data.unitPrice);
+      })
+      .catch(() => {
+        if (!cancelled) setFinalUnitPrice("");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [customerId, productId, quantity]);
 
   async function handleAddItem() {
     setError(null);
@@ -59,16 +95,32 @@ export function NewOrderForm({
       return;
     }
 
+    if (finalUnitPrice === "" || finalUnitPrice <= 0) {
+      setError("Informe o preço final unitário antes de adicionar o item.");
+      return;
+    }
+
     setLoadingItem(true);
-    const result = await calculateItemPriceAction({
-      customerId,
-      productId,
-      quantity,
-      marginPercent,
-    });
-    setLoadingItem(false);
+    let result;
+    try {
+      result = await calculateItemPriceAction({
+        customerId,
+        productId,
+        quantity,
+        finalUnitPrice,
+      });
+    } catch {
+      goToLogin();
+      return;
+    } finally {
+      setLoadingItem(false);
+    }
 
     if (result.error || !result.data) {
+      if (result.error === "Não autorizado.") {
+        goToLogin();
+        return;
+      }
       setError(result.error ?? "Erro ao calcular preço.");
       return;
     }
@@ -93,15 +145,111 @@ export function NewOrderForm({
         discountPercent: data.discountPercent,
         unitPrice: data.unitPrice,
         total: data.total,
+        standardPrice: data.standardPrice,
+        priceWasEdited: data.priceWasEdited,
       },
     ]);
 
     setProductId("");
     setQuantity(1);
+    setFinalUnitPrice("");
   }
 
   function handleRemoveItem(index: number) {
     setItems((prev) => prev.filter((_, i) => i !== index));
+    if (editingItemIndex === index) {
+      setEditingItemIndex(null);
+    }
+  }
+
+  function handleStartEditing(index: number) {
+    const item = items[index];
+    setError(null);
+    setEditingItemIndex(index);
+    setEditingQuantity(item.quantity);
+    setEditingUnitPrice(item.unitPrice);
+    setEditingMarginPercent(item.marginPercent);
+  }
+
+  function handleCancelEditing() {
+    setEditingItemIndex(null);
+    setEditingUnitPrice("");
+    setEditingMarginPercent("");
+  }
+
+  async function handleSaveItem(index: number) {
+    setError(null);
+
+    if (editingUnitPrice === "" || editingUnitPrice <= 0) {
+      setError("Informe um preço final unitário maior que zero.");
+      return;
+    }
+
+    if (editingMarginPercent === "" || !Number.isFinite(editingMarginPercent)) {
+      setError("Informe uma margem válida para o item.");
+      return;
+    }
+
+    if (editingQuantity <= 0 || !Number.isInteger(editingQuantity)) {
+      setError("Informe uma quantidade inteira maior que zero.");
+      return;
+    }
+
+    const item = items[index];
+    const marginWasEdited = editingMarginPercent !== item.marginPercent;
+    setLoadingItem(true);
+    let result;
+    try {
+      result = await calculateItemPriceAction({
+        customerId,
+        productId: item.productId,
+        quantity: editingQuantity,
+        ...(marginWasEdited
+          ? { marginPercent: editingMarginPercent }
+          : { finalUnitPrice: editingUnitPrice }),
+      });
+    } catch {
+      goToLogin();
+      return;
+    } finally {
+      setLoadingItem(false);
+    }
+
+    if (result.error || !result.data) {
+      if (result.error === "Não autorizado.") {
+        goToLogin();
+        return;
+      }
+      setError(result.error ?? "Erro ao recalcular preço.");
+      return;
+    }
+
+    const data = result.data;
+    if (!data.stockOk) {
+      setError(
+        `Estoque insuficiente para ${data.productName} (disponível: ${data.availableStock}).`,
+      );
+      return;
+    }
+
+    setItems((prev) =>
+      prev.map((currentItem, currentIndex) =>
+        currentIndex === index
+          ? {
+              ...currentItem,
+              quantity: data.quantity,
+              marginPercent: data.marginPercent,
+              basePrice: data.basePrice,
+              discountPercent: data.discountPercent,
+              unitPrice: data.unitPrice,
+              total: data.total,
+              standardPrice: data.standardPrice,
+              priceWasEdited: data.priceWasEdited,
+            }
+          : currentItem,
+      ),
+    );
+    handleCancelEditing();
   }
 
   async function handleConfirm() {
@@ -113,17 +261,28 @@ export function NewOrderForm({
     }
 
     setConfirming(true);
-    const result = await createOrderAction({
-      customerId,
-      items: items.map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity,
-        marginPercent: item.marginPercent,
-      })),
-    });
-    setConfirming(false);
+    let result;
+    try {
+      result = await createOrderAction({
+        customerId,
+        items: items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          finalUnitPrice: item.unitPrice,
+        })),
+      });
+    } catch {
+      goToLogin();
+      return;
+    } finally {
+      setConfirming(false);
+    }
 
     if (result.error) {
+      if (result.error === "Não autorizado.") {
+        goToLogin();
+        return;
+      }
       setError(result.error);
       return;
     }
@@ -133,6 +292,8 @@ export function NewOrderForm({
   }
 
   const total = items.reduce((sum, item) => sum + item.total, 0);
+  const showMarginColumn =
+    editingItemIndex !== null || items.some((item) => item.priceWasEdited);
 
   return (
     <div className="mt-6 max-w-3xl space-y-6">
@@ -143,10 +304,16 @@ export function NewOrderForm({
       )}
 
       <div className="rounded-lg border bg-white p-4">
-        <label className="text-sm font-medium">Cliente</label>
+        <label htmlFor="customer" className="text-sm font-medium">
+          Cliente
+        </label>
         <select
+          id="customer"
           value={customerId}
-          onChange={(e) => setCustomerId(e.target.value)}
+          onChange={(e) => {
+            setFinalUnitPrice("");
+            setCustomerId(e.target.value);
+          }}
           className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
         >
           <option value="">Selecione um cliente</option>
@@ -163,10 +330,16 @@ export function NewOrderForm({
 
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
           <div className="sm:col-span-2">
-            <label className="text-sm text-gray-500">Produto</label>
+            <label htmlFor="product" className="text-sm text-gray-500">
+              Produto
+            </label>
             <select
+              id="product"
               value={productId}
-              onChange={(e) => setProductId(e.target.value)}
+              onChange={(e) => {
+                setFinalUnitPrice("");
+                setProductId(e.target.value);
+              }}
               className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
             >
               <option value="">Selecione um produto</option>
@@ -179,43 +352,46 @@ export function NewOrderForm({
           </div>
 
           <div>
-            <label className="text-sm text-gray-500">Quantidade</label>
+            <label htmlFor="quantity" className="text-sm text-gray-500">
+              Quantidade
+            </label>
             <input
+              id="quantity"
               type="number"
               min={1}
               value={quantity}
-              onChange={(e) => setQuantity(Number(e.target.value))}
+              onChange={(e) => {
+                setFinalUnitPrice("");
+                setQuantity(Number(e.target.value));
+              }}
               className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="text-sm text-gray-500">
-              Margem (%){" "}
-              {!sellerProfile.allowOrderMarginChange && (
-                <span className="text-xs text-gray-400">(fixa)</span>
-              )}
+            <label htmlFor="final-price" className="text-sm text-gray-500">
+              Preço final (unitário)
             </label>
             <input
+              id="final-price"
               type="number"
-              step="0.1"
-              disabled={!sellerProfile.allowOrderMarginChange}
-              min={sellerProfile.minMarginPercent}
-              max={sellerProfile.maxMarginPercent}
-              value={marginPercent}
-              onChange={(e) => setMarginPercent(Number(e.target.value))}
-              className="mt-1 w-full rounded-md border px-3 py-2 text-sm disabled:bg-gray-100"
+              step="0.01"
+              min="0.01"
+              value={finalUnitPrice}
+              onChange={(e) =>
+                setFinalUnitPrice(
+                  e.target.value === "" ? "" : Number(e.target.value),
+                )
+              }
+              className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
             />
           </div>
         </div>
 
-        {sellerProfile.allowOrderMarginChange && (
-          <p className="mt-1 text-xs text-gray-400">
-            Entre {sellerProfile.minMarginPercent}% e{" "}
-            {sellerProfile.maxMarginPercent}% (padrão:{" "}
-            {sellerProfile.defaultMarginPercent}%)
-          </p>
-        )}
+        <p className="mt-1 text-xs text-gray-400">
+          O preço padrão considera a margem de {sellerProfile.defaultMarginPercent}%.
+          Uma alteração pode reduzir a margem do vendedor.
+        </p>
 
         <button
           onClick={handleAddItem}
@@ -233,8 +409,9 @@ export function NewOrderForm({
               <tr>
                 <th className="px-4 py-3 font-medium">Produto</th>
                 <th className="px-4 py-3 font-medium">Qtd</th>
-                <th className="px-4 py-3 font-medium">Margem</th>
-                <th className="px-4 py-3 font-medium">Desconto</th>
+                {showMarginColumn && (
+                  <th className="px-4 py-3 font-medium">Margem</th>
+                )}
                 <th className="px-4 py-3 font-medium">Unitário</th>
                 <th className="px-4 py-3 font-medium">Total</th>
                 <th className="px-4 py-3" />
@@ -244,18 +421,99 @@ export function NewOrderForm({
               {items.map((item, index) => (
                 <tr key={index} className="border-b last:border-0">
                   <td className="px-4 py-3">{item.productName}</td>
-                  <td className="px-4 py-3">{item.quantity}</td>
-                  <td className="px-4 py-3">{item.marginPercent}%</td>
-                  <td className="px-4 py-3">{item.discountPercent}%</td>
-                  <td className="px-4 py-3">{formatBRL(item.unitPrice)}</td>
+                  <td className="px-4 py-3">
+                    {editingItemIndex === index ? (
+                      <input
+                        aria-label={`Quantidade de ${item.productName}`}
+                        type="number"
+                        min={1}
+                        value={editingQuantity}
+                        onChange={(e) =>
+                          setEditingQuantity(Number(e.target.value))
+                        }
+                        className="w-20 rounded-md border px-2 py-1"
+                      />
+                    ) : (
+                      item.quantity
+                    )}
+                  </td>
+                  {showMarginColumn && (
+                    <td className="px-4 py-3">
+                      {editingItemIndex === index ? (
+                        <input
+                          aria-label={`Margem de ${item.productName}`}
+                          type="number"
+                          step="0.1"
+                          min={sellerProfile.minMarginPercent}
+                          max={sellerProfile.maxMarginPercent}
+                          value={editingMarginPercent}
+                          onChange={(e) =>
+                            setEditingMarginPercent(
+                              e.target.value === "" ? "" : Number(e.target.value),
+                            )
+                          }
+                          className="w-20 rounded-md border px-2 py-1"
+                        />
+                      ) : item.priceWasEdited ? (
+                        `${item.marginPercent}%`
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                  )}
+                  <td className="px-4 py-3">
+                    {editingItemIndex === index ? (
+                      <input
+                        aria-label={`Preço final de ${item.productName}`}
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={editingUnitPrice}
+                        onChange={(e) =>
+                          setEditingUnitPrice(
+                            e.target.value === "" ? "" : Number(e.target.value),
+                          )
+                        }
+                        className="w-28 rounded-md border px-2 py-1"
+                      />
+                    ) : (
+                      formatBRL(item.unitPrice)
+                    )}
+                  </td>
                   <td className="px-4 py-3">{formatBRL(item.total)}</td>
                   <td className="px-4 py-3">
-                    <button
-                      onClick={() => handleRemoveItem(index)}
-                      className="text-xs text-red-600 hover:underline"
-                    >
-                      Remover
-                    </button>
+                    {editingItemIndex === index ? (
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleSaveItem(index)}
+                          disabled={loadingItem}
+                          className="text-xs text-green-700 hover:underline disabled:opacity-50"
+                        >
+                          Salvar
+                        </button>
+                        <button
+                          onClick={handleCancelEditing}
+                          className="text-xs text-gray-600 hover:underline"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleStartEditing(index)}
+                          className="text-xs text-blue-700 hover:underline"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          onClick={() => handleRemoveItem(index)}
+                          className="text-xs text-red-600 hover:underline"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
