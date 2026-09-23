@@ -46,7 +46,7 @@ export async function createLocation(data: CreateLocationInput) {
 
     revalidatePath('/dashboard/localidades')
     return { success: true, data: location }
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Erro ao cadastrar localidade no banco de dados.' }
   }
 }
@@ -77,7 +77,7 @@ export async function updateLocation(data: UpdateLocationInput) {
 
     revalidatePath('/dashboard/localidades')
     return { success: true, data: location }
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Erro ao atualizar localidade.' }
   }
 }

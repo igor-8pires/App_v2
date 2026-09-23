@@ -13,7 +13,7 @@ export default async function DashboardPage() {
   }
 
   return (
-    <main className="p-8">
+    <main className="mx-auto w-full max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
       {session.user.role === "ADMIN" && <AdminDashboard />}
       {session.user.role === "VENDEDOR" && <VendedorDashboard />}
       {session.user.role === "ENTREGADOR" && <EntregadorDashboard />}

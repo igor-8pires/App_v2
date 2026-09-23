@@ -36,7 +36,12 @@ export async function createProductAction(input: z.infer<typeof productSchema>) 
   }
 
   try {
-    const { sku: _sku, ...productData } = parsed.data;
+    const productData = {
+      name: parsed.data.name,
+      categoryId: parsed.data.categoryId,
+      costPrice: parsed.data.costPrice,
+      description: parsed.data.description,
+    };
     const product = await prisma.product.create({
       data: productData,
     });

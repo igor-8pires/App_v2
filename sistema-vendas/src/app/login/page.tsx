@@ -50,14 +50,21 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+      <div className="absolute -left-24 -top-24 size-72 rounded-full bg-[#c6f247]/25 blur-3xl" />
+      <div className="absolute -bottom-32 -right-20 size-96 rounded-full bg-[#17233d]/10 blur-3xl" />
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-lg border bg-white p-6 shadow-sm"
+        className="relative w-full max-w-md space-y-5 rounded-3xl border border-black/5 bg-white/90 p-7 shadow-[0_24px_70px_rgba(23,35,61,0.14)] backdrop-blur sm:p-9"
       >
         <div>
-          <h1 className="text-xl font-semibold">Entrar</h1>
-          <p className="text-sm text-gray-500">
+          <div className="mb-7 flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-[#17233d] text-lg font-bold text-[#c6f247]">+</span>
+            <span className="font-semibold tracking-tight">Vendas<span className="text-[#66851c]">+</span></span>
+          </div>
+          <p className="mb-1 text-xs font-bold uppercase tracking-[0.18em] text-[#66851c]">Bem-vindo de volta</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Entrar no sistema</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
             Acesse com seu email e senha cadastrados.
           </p>
         </div>
@@ -79,7 +86,7 @@ export default function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black/10"
+            className="w-full rounded-xl border bg-[#fafbf5] px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#c6f247]/40"
           />
         </div>
 
@@ -94,14 +101,14 @@ export default function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black/10"
+            className="w-full rounded-xl border bg-[#fafbf5] px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#c6f247]/40"
           />
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-md bg-black py-2 text-sm font-medium text-white transition disabled:opacity-50"
+          className="w-full rounded-xl bg-[#17233d] py-3 text-sm font-semibold text-white shadow-[4px_4px_0_#c6f247] transition hover:-translate-y-0.5 hover:bg-[#223252] disabled:opacity-50"
         >
           {loading ? "Entrando..." : "Entrar"}
         </button>

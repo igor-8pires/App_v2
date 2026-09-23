@@ -6,6 +6,7 @@ import { AuthProvider } from "./providers";
 import { auth } from "@/lib/auth";
 import Link from "next/link";
 import { LogoutButton } from "@/components/ui/logout-button";
+import { ArrowUpRight, Boxes } from "lucide-react";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -18,16 +19,22 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-full flex flex-col">
         <AuthProvider>
           {session?.user && (
-            <header className="flex items-center justify-between border-b bg-white px-6 py-3 shadow-sm">
-              <Link href="/dashboard" className="text-sm font-semibold text-gray-900 hover:text-blue-600">
-                Dashboard
+            <header className="border-b border-white/10 bg-[#17233d] px-5 py-4 text-white shadow-lg shadow-slate-900/10 sm:px-8">
+              <div className="mx-auto flex max-w-7xl items-center justify-between">
+              <Link href="/dashboard" className="group flex items-center gap-3 text-sm font-semibold tracking-tight">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-[#c6f247] text-[#17233d] shadow-[4px_4px_0_#809d26] transition-transform group-hover:-translate-y-0.5">
+                  <Boxes className="size-5" />
+                </span>
+                <span>Vendas<span className="text-[#c6f247]">+</span></span>
+                <ArrowUpRight className="size-4 text-white/40 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </Link>
               <div className="flex items-center gap-4">
                 <div className="text-right">
-                  <p className="text-sm font-medium text-gray-900">{session.user.name}</p>
-                  <p className="text-xs text-gray-500">Perfil: {session.user.role}</p>
+                  <p className="text-sm font-medium">{session.user.name}</p>
+                  <p className="text-xs text-white/55">{session.user.role}</p>
                 </div>
                 <LogoutButton />
+              </div>
               </div>
             </header>
           )}

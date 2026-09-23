@@ -1,6 +1,6 @@
-const { execFileSync } = require("node:child_process");
+import { execFileSync } from "node:child_process";
 
-module.exports = async function globalSetup() {
+export default async function globalSetup() {
   const npm = process.platform === "win32" ? "npx.cmd" : "npx";
 
   execFileSync(npm, ["prisma", "migrate", "deploy"], {
