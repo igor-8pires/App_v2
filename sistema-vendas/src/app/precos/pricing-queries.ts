@@ -34,6 +34,16 @@ export interface SellerProfileDetail {
   allowOrderMarginChange: boolean
 }
 
+export interface QuantityDiscountDetail {
+  id: string
+  sellerId: string
+  sellerName: string
+  minQuantity: number
+  maxQuantity: number | null
+  discountPercent: number
+  active: boolean
+}
+
 // 1. Busca todas as localidades ativas
 export async function getLocations(): Promise<LocationOption[]> {
   const locations = await prisma.location.findMany({
@@ -120,6 +130,23 @@ export async function getSellersWithProfiles(): Promise<SellerProfileDetail[]> {
     minMarginPercent: s.sellerProfile ? Number(s.sellerProfile.minMarginPercent) : 0,
     maxMarginPercent: s.sellerProfile ? Number(s.sellerProfile.maxMarginPercent) : 0,
     allowOrderMarginChange: s.sellerProfile ? s.sellerProfile.allowOrderMarginChange : false,
+  }))
+}
+
+export async function getQuantityDiscounts(): Promise<QuantityDiscountDetail[]> {
+  const discounts = await prisma.quantityDiscount.findMany({
+    include: { seller: { select: { name: true } } },
+    orderBy: [{ seller: { name: 'asc' } }, { minQuantity: 'asc' }],
+  })
+
+  return discounts.map((discount) => ({
+    id: discount.id,
+    sellerId: discount.sellerId,
+    sellerName: discount.seller.name,
+    minQuantity: discount.minQuantity,
+    maxQuantity: discount.maxQuantity,
+    discountPercent: Number(discount.discountPercent),
+    active: discount.active,
   }))
 }
 

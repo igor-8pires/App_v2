@@ -5,8 +5,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { calculateItemPriceAction, createOrderAction } from "./actions";
 import { getLoginUrl } from "@/lib/client-auth";
+import { saveOfflineDraftOrder } from "@/lib/offline-sync";
 
 type Option = { id: string; name: string };
+type ProductOption = Option & {
+  unit?: string;
+  purchaseUnit?: string | null;
+  unitsPerPurchaseUnit?: number | null;
+};
 
 type SellerProfileInfo = {
   defaultMarginPercent: number;
@@ -19,6 +25,7 @@ type CartItem = {
   productId: string;
   productName: string;
   quantity: number;
+  enteredUnit: string;
   marginPercent: number;
   basePrice: number;
   discountPercent: number;
@@ -38,13 +45,14 @@ export function NewOrderForm({
   sellerProfile,
 }: {
   customers: Option[];
-  products: Option[];
+  products: ProductOption[];
   sellerProfile: SellerProfileInfo;
 }) {
   const router = useRouter();
 
   const [customerId, setCustomerId] = useState("");
   const [productId, setProductId] = useState("");
+  const [enteredUnit, setEnteredUnit] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [finalUnitPrice, setFinalUnitPrice] = useState<number | "">("");
   const [items, setItems] = useState<CartItem[]>([]);
@@ -73,6 +81,7 @@ export function NewOrderForm({
       customerId,
       productId,
       quantity,
+      enteredUnit,
     })
       .then((result) => {
         if (cancelled || result.error || !result.data) return;
@@ -85,7 +94,7 @@ export function NewOrderForm({
     return () => {
       cancelled = true;
     };
-  }, [customerId, productId, quantity]);
+  }, [customerId, productId, quantity, enteredUnit]);
 
   async function handleAddItem() {
     setError(null);
@@ -107,6 +116,7 @@ export function NewOrderForm({
         customerId,
         productId,
         quantity,
+        enteredUnit,
         finalUnitPrice,
       });
     } catch {
@@ -140,6 +150,7 @@ export function NewOrderForm({
         productId: data.productId,
         productName: data.productName,
         quantity: data.quantity,
+        enteredUnit: data.enteredUnit,
         marginPercent: data.marginPercent,
         basePrice: data.basePrice,
         discountPercent: data.discountPercent,
@@ -151,6 +162,7 @@ export function NewOrderForm({
     ]);
 
     setProductId("");
+    setEnteredUnit("");
     setQuantity(1);
     setFinalUnitPrice("");
   }
@@ -204,6 +216,7 @@ export function NewOrderForm({
         customerId,
         productId: item.productId,
         quantity: editingQuantity,
+        enteredUnit: item.enteredUnit,
         ...(marginWasEdited
           ? { marginPercent: editingMarginPercent }
           : { finalUnitPrice: editingUnitPrice }),
@@ -238,6 +251,7 @@ export function NewOrderForm({
           ? {
               ...currentItem,
               quantity: data.quantity,
+              enteredUnit: data.enteredUnit,
               marginPercent: data.marginPercent,
               basePrice: data.basePrice,
               discountPercent: data.discountPercent,
@@ -260,6 +274,26 @@ export function NewOrderForm({
       return;
     }
 
+    if (!navigator.onLine) {
+      try {
+        await saveOfflineDraftOrder({
+          customerId,
+          total: items.reduce((sum, item) => sum + item.total, 0),
+          items: items.map((item) => ({
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            enteredUnit: item.enteredUnit,
+            finalUnitPrice: item.unitPrice,
+          })),
+        });
+        router.push("/pedidos");
+      } catch {
+        setError("Não foi possível salvar o pedido neste dispositivo.");
+      }
+      return;
+    }
+
     setConfirming(true);
     let result;
     try {
@@ -268,11 +302,27 @@ export function NewOrderForm({
         items: items.map((item) => ({
           productId: item.productId,
           quantity: item.quantity,
+          enteredUnit: item.enteredUnit,
           finalUnitPrice: item.unitPrice,
         })),
       });
     } catch {
-      goToLogin();
+      try {
+        await saveOfflineDraftOrder({
+          customerId,
+          total,
+          items: items.map((item) => ({
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            enteredUnit: item.enteredUnit,
+            finalUnitPrice: item.unitPrice,
+          })),
+        });
+        router.push("/pedidos");
+      } catch {
+        goToLogin();
+      }
       return;
     } finally {
       setConfirming(false);
@@ -292,6 +342,7 @@ export function NewOrderForm({
   }
 
   const total = items.reduce((sum, item) => sum + item.total, 0);
+  const selectedProduct = products.find((product) => product.id === productId);
   const showMarginColumn =
     editingItemIndex !== null || items.some((item) => item.priceWasEdited);
 
@@ -328,7 +379,7 @@ export function NewOrderForm({
       <div className="rounded-lg border bg-white p-4">
         <h2 className="font-medium">Adicionar item</h2>
 
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-5">
           <div className="sm:col-span-2">
             <label htmlFor="product" className="text-sm text-gray-500">
               Produto
@@ -339,6 +390,10 @@ export function NewOrderForm({
               onChange={(e) => {
                 setFinalUnitPrice("");
                 setProductId(e.target.value);
+                const selected = products.find(
+                  (product) => product.id === e.target.value,
+                );
+                setEnteredUnit(selected?.unit ?? "UN");
               }}
               className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
             >
@@ -366,6 +421,35 @@ export function NewOrderForm({
               }}
               className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
             />
+          </div>
+
+          <div>
+            <label htmlFor="entered-unit" className="text-sm text-gray-500">
+              Unidade
+            </label>
+            <select
+              id="entered-unit"
+              value={enteredUnit}
+              onChange={(e) => {
+                setFinalUnitPrice("");
+                setEnteredUnit(e.target.value);
+              }}
+              disabled={!productId}
+              className="mt-1 w-full rounded-md border px-3 py-2 text-sm disabled:bg-gray-50"
+            >
+              {selectedProduct && (
+                <>
+                  <option value={selectedProduct.unit ?? "UN"}>
+                    {selectedProduct.unit ?? "UN"}
+                  </option>
+                  {selectedProduct.purchaseUnit && (
+                    <option value={selectedProduct.purchaseUnit}>
+                      {selectedProduct.purchaseUnit}
+                    </option>
+                  )}
+                </>
+              )}
+            </select>
           </div>
 
           <div>
@@ -434,7 +518,7 @@ export function NewOrderForm({
                         className="w-20 rounded-md border px-2 py-1"
                       />
                     ) : (
-                      item.quantity
+                      `${item.quantity} ${item.enteredUnit}`
                     )}
                   </td>
                   {showMarginColumn && (

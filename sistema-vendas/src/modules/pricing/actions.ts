@@ -32,6 +32,20 @@ const updateSellerProfileSchema = z.object({
 type SetBasePriceInput = z.infer<typeof setBasePriceSchema>
 type UpdateSellerProfileInput = z.infer<typeof updateSellerProfileSchema>
 
+const quantityDiscountSchema = z.object({
+  id: z.string().optional(),
+  sellerId: z.string().min(1, 'Selecione um vendedor'),
+  minQuantity: z.number().int().min(1, 'A quantidade mínima deve ser maior que zero'),
+  maxQuantity: z.number().int().min(1).nullable(),
+  discountPercent: z.number().gt(0).max(100, 'O desconto máximo é 100%'),
+  active: z.boolean(),
+}).refine((data) => data.maxQuantity === null || data.maxQuantity >= data.minQuantity, {
+  message: 'A quantidade máxima deve ser maior ou igual à mínima',
+  path: ['maxQuantity'],
+})
+
+type SaveQuantityDiscountInput = z.infer<typeof quantityDiscountSchema>
+
 // --- SERVER ACTIONS ---
 
 // Server Action: Definir/Atualizar Preço Base por Localidade (com AuditLog)
@@ -134,3 +148,70 @@ export async function updateSellerProfile(data: UpdateSellerProfileInput) {
         return { success: false, error: 'Erro ao atualizar perfil de margem do vendedor.' }
       }
   }
+
+    export async function saveQuantityDiscount(data: SaveQuantityDiscountInput) {
+      const session = await auth()
+      if (!session || session.user.role !== 'ADMIN') {
+        return { success: false, error: 'Apenas administradores podem gerenciar descontos por volume.' }
+      }
+
+      const parsed = quantityDiscountSchema.safeParse(data)
+      if (!parsed.success) {
+        return { success: false, errors: parsed.error.flatten().fieldErrors }
+      }
+
+      const { id, sellerId, minQuantity, maxQuantity, discountPercent, active } = parsed.data
+
+      try {
+        const result = await prisma.$transaction(async (tx) => {
+          if (active) {
+            const activeDiscounts = await tx.quantityDiscount.findMany({
+              where: {
+                sellerId,
+                active: true,
+                ...(id ? { id: { not: id } } : {}),
+              },
+              select: { minQuantity: true, maxQuantity: true },
+            })
+
+            const hasOverlap = activeDiscounts.some((discount) =>
+              minQuantity <= (discount.maxQuantity ?? Number.POSITIVE_INFINITY) &&
+              (maxQuantity ?? Number.POSITIVE_INFINITY) >= discount.minQuantity,
+            )
+
+            if (hasOverlap) {
+              return {
+                success: false as const,
+                error: 'Esta faixa se sobrepõe a outra faixa ativa deste vendedor.',
+              }
+            }
+          }
+
+          const discount = id
+            ? await tx.quantityDiscount.update({
+                where: { id },
+                data: { sellerId, minQuantity, maxQuantity, discountPercent, active },
+              })
+            : await tx.quantityDiscount.create({
+                data: { sellerId, minQuantity, maxQuantity, discountPercent, active },
+              })
+
+          await tx.auditLog.create({
+            data: {
+              userId: session.user.id,
+              action: id ? 'UPDATE_QUANTITY_DISCOUNT' : 'CREATE_QUANTITY_DISCOUNT',
+              entity: 'QuantityDiscount',
+              entityId: discount.id,
+              metadata: JSON.stringify({ sellerId, minQuantity, maxQuantity, discountPercent, active }),
+            },
+          })
+
+          return { success: true as const, data: discount }
+        })
+
+        if (result.success) revalidatePath('/dashboard/precos')
+        return result
+      } catch {
+        return { success: false, error: 'Erro ao salvar desconto por volume.' }
+      }
+    }

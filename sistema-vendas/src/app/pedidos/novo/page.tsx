@@ -39,7 +39,13 @@ export default async function NovoPedidoPage() {
       <h1 className="text-2xl font-semibold">Novo pedido</h1>
       <NewOrderForm
         customers={customers.map((c) => ({ id: c.id, name: c.name }))}
-        products={products.map((p) => ({ id: p.id, name: p.name }))}
+        products={products.map((p) => ({
+          id: p.id,
+          name: p.name,
+          unit: p.unit,
+          purchaseUnit: p.purchaseUnit,
+          unitsPerPurchaseUnit: p.unitsPerPurchaseUnit,
+        }))}
         sellerProfile={{
           defaultMarginPercent: sellerProfile.defaultMarginPercent,
           minMarginPercent: sellerProfile.minMarginPercent,

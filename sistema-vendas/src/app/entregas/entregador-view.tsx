@@ -25,6 +25,10 @@ function formatBRL(value: number) {
   });
 }
 
+function formatQuantity(value: number) {
+  return value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+}
+
 type DeliveryView = "mine" | "available" | "relation" | "history";
 
 export async function EntregadorView({
@@ -53,22 +57,56 @@ export async function EntregadorView({
 
   const consolidatedItems = new Map<
     string,
-    { productName: string; quantity: number; total: number }
+    {
+      productId: string;
+      productName: string;
+      unit: string;
+      wholeQuantity: number;
+      fractionalQuantity: number;
+      wholeLines: number;
+      fractionalLines: number;
+      total: number;
+    }
   >();
 
   if (view === "relation") {
     for (const delivery of deliveries) {
       if (delivery.status !== "ASSIGNED") continue;
       for (const item of delivery.order.items) {
-        const current = consolidatedItems.get(item.productId);
-        consolidatedItems.set(item.productId, {
+        const quantity = item.enteredQuantity ?? item.quantity;
+        const unit = item.enteredUnit ?? item.product.unit;
+        const key = `${item.productId}:${unit}`;
+        const current = consolidatedItems.get(key) ?? {
+          productId: item.productId,
           productName: item.product.name,
-          quantity: (current?.quantity ?? 0) + item.quantity,
-          total: (current?.total ?? 0) + item.total,
-        });
+          unit,
+          wholeQuantity: 0,
+          fractionalQuantity: 0,
+          wholeLines: 0,
+          fractionalLines: 0,
+          total: 0,
+        };
+        if (Number.isInteger(quantity)) {
+          current.wholeQuantity += quantity;
+          current.wholeLines += 1;
+        } else {
+          current.fractionalQuantity += quantity;
+          current.fractionalLines += 1;
+        }
+        current.total += item.total;
+        consolidatedItems.set(key, current);
       }
     }
   }
+
+  const relationItems = [...consolidatedItems.values()].sort((left, right) =>
+    left.productName.localeCompare(right.productName) || left.unit.localeCompare(right.unit),
+  );
+  const relationWholeLines = relationItems.reduce((total, item) => total + item.wholeLines, 0);
+  const relationFractionalLines = relationItems.reduce(
+    (total, item) => total + item.fractionalLines,
+    0,
+  );
 
   return (
     <main className="space-y-8 p-8">
@@ -213,29 +251,85 @@ export async function EntregadorView({
       </div>}
 
       {view === "relation" && deliveries.length > 0 && (
-        <section className="rounded-lg border bg-white p-4">
-          <h2 className="text-lg font-medium">
-            Relação dos pedidos assumidos e ainda não iniciados
-          </h2>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b bg-gray-50 text-left text-gray-500">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Item</th>
-                  <th className="px-3 py-2 font-medium">Quantidade total</th>
-                  <th className="px-3 py-2 font-medium">Valor total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...consolidatedItems.values()].map((item) => (
-                  <tr key={item.productName} className="border-b last:border-0">
-                    <td className="px-3 py-2">{item.productName}</td>
-                    <td className="px-3 py-2">{item.quantity}</td>
-                    <td className="px-3 py-2 font-medium">{formatBRL(item.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <section className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="border-l-4 border-slate-700 bg-white px-4 py-3">
+              <p className="text-sm text-slate-600">Pedidos para separar</p>
+              <p className="mt-1 text-2xl font-semibold text-slate-950">{deliveries.length}</p>
+            </div>
+            <div className="border-l-4 border-sky-700 bg-white px-4 py-3">
+              <p className="text-sm text-slate-600">Linhas inteiras</p>
+              <p className="mt-1 text-2xl font-semibold text-slate-950">{relationWholeLines}</p>
+            </div>
+            <div className="border-l-4 border-amber-500 bg-white px-4 py-3">
+              <p className="text-sm text-slate-600">Linhas fracionadas</p>
+              <p className="mt-1 text-2xl font-semibold text-slate-950">{relationFractionalLines}</p>
+            </div>
+          </div>
+
+          <div className="border-y border-slate-200 py-5">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-950">
+                  Relação consolidada para separação
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Quantidades agrupadas por produto e unidade, sem misturar inteiros e frações.
+                </p>
+              </div>
+              <span className="text-sm text-slate-500">
+                {relationWholeLines + relationFractionalLines} linhas de produto
+              </span>
+            </div>
+
+            {relationItems.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                Os pedidos atribuídos ainda não possuem itens.
+              </p>
+            ) : (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[760px] text-sm">
+                  <thead className="border-b border-slate-200 text-left text-slate-500">
+                    <tr>
+                      <th className="py-3 pr-4 font-medium">Produto</th>
+                      <th className="px-4 py-3 font-medium">Unidade</th>
+                      <th className="px-4 py-3 text-right font-medium">Inteiros</th>
+                      <th className="px-4 py-3 text-right font-medium">Fracionados</th>
+                      <th className="px-4 py-3 text-right font-medium">Total</th>
+                      <th className="py-3 pl-4 text-right font-medium">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {relationItems.map((item) => (
+                      <tr key={`${item.productId}:${item.unit}`} className="border-b border-slate-100 last:border-0">
+                        <th scope="row" className="py-3 pr-4 text-left font-medium text-slate-900">
+                          {item.productName}
+                        </th>
+                        <td className="px-4 py-3 text-slate-600">{item.unit}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {formatQuantity(item.wholeQuantity)}
+                          <span className="ml-1 text-xs text-slate-500">
+                            ({item.wholeLines})
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {formatQuantity(item.fractionalQuantity)}
+                          <span className="ml-1 text-xs text-slate-500">
+                            ({item.fractionalLines})
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                          {formatQuantity(item.wholeQuantity + item.fractionalQuantity)} {item.unit}
+                        </td>
+                        <td className="py-3 pl-4 text-right font-medium">
+                          {formatBRL(item.total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </section>
       )}

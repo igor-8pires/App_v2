@@ -85,4 +85,48 @@ describe("formulario de novo pedido", () => {
     );
     expect(mockedCreateOrderAction).not.toHaveBeenCalled();
   });
+
+  it("recalcula o preco usando a unidade selecionada para o produto", async () => {
+    render(
+      <NewOrderForm
+        {...formProps}
+        products={[
+          {
+            id: "product-1",
+            name: "Produto 1",
+            unit: "UN",
+            purchaseUnit: "CAIXA",
+            unitsPerPurchaseUnit: 12,
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Cliente"), {
+      target: { value: "customer-1" },
+    });
+    fireEvent.change(screen.getByLabelText("Produto"), {
+      target: { value: "product-1" },
+    });
+
+    await waitFor(() =>
+      expect(mockedCalculateItemPriceAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ enteredUnit: "UN" }),
+      ),
+    );
+
+    fireEvent.change(screen.getByLabelText("Unidade"), {
+      target: { value: "CAIXA" },
+    });
+
+    await waitFor(() =>
+      expect(mockedCalculateItemPriceAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          productId: "product-1",
+          enteredUnit: "CAIXA",
+          quantity: 1,
+        }),
+      ),
+    );
+  });
 });

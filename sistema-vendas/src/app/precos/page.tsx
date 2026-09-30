@@ -7,6 +7,7 @@ import {
   getProducts,
   getBasePrices,
   getSellersWithProfiles,
+  getQuantityDiscounts,
 } from './pricing-queries'
 
 // Desabilita cache estático para garantir dados sempre atualizados
@@ -24,11 +25,12 @@ export default async function PrecosEMargensRoute() {
   }
 
   // Busca em paralelo todos os dados necessários no banco via Prisma
-  const [locations, products, basePrices, sellers] = await Promise.all([
+  const [locations, products, basePrices, sellers, quantityDiscounts] = await Promise.all([
     getLocations(),
     getProducts(),
     getBasePrices(),
     getSellersWithProfiles(),
+    getQuantityDiscounts(),
   ])
 
   return (
@@ -37,6 +39,7 @@ export default async function PrecosEMargensRoute() {
       products={products}
       basePrices={basePrices}
       sellers={sellers}
+      quantityDiscounts={quantityDiscounts}
     />
   )
 }

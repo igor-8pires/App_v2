@@ -5,18 +5,92 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { calculateItemPrice, PricingError } from "@/lib/pricing";
+import { convertToBaseUnit, StockUnitError } from "@/lib/stock-unit";
 
 const itemSchema = z.object({
   productId: z.string().min(1),
   quantity: z.coerce.number().int().positive(),
+  enteredUnit: z.string().min(1).optional(),
   marginPercent: z.coerce.number().optional(),
   finalUnitPrice: z.coerce.number().positive().optional(),
 });
+
+async function calculateOrderItemPrice({
+  sellerId,
+  customerId,
+  item,
+}: {
+  sellerId: string;
+  customerId: string;
+  item: z.infer<typeof itemSchema>;
+}) {
+  const product = await prisma.product.findUnique({
+    where: { id: item.productId },
+    select: {
+      unit: true,
+      purchaseUnit: true,
+      unitsPerPurchaseUnit: true,
+    },
+  });
+
+  if (!product) throw new PricingError("Produto não encontrado ou inativo.");
+
+  const enteredUnit = item.enteredUnit ?? product.unit;
+  let stockQuantity: number;
+  try {
+    stockQuantity = convertToBaseUnit({
+      enteredQuantity: item.quantity,
+      enteredUnit,
+      productUnit: product.unit,
+      purchaseUnit: product.purchaseUnit,
+      unitsPerPurchaseUnit: product.unitsPerPurchaseUnit,
+    });
+  } catch (error) {
+    if (error instanceof StockUnitError) {
+      throw new PricingError(error.message);
+    }
+    throw error;
+  }
+
+  if (!Number.isInteger(stockQuantity)) {
+    throw new PricingError("A conversão deve resultar em uma quantidade inteira da unidade base.");
+  }
+
+  const unitFactor = enteredUnit === product.unit
+    ? 1
+    : product.unitsPerPurchaseUnit ?? 0;
+  if (unitFactor <= 0) {
+    throw new PricingError("Fator de conversão inválido para a unidade selecionada.");
+  }
+
+  const calculated = await calculateItemPrice({
+    sellerId,
+    customerId,
+    productId: item.productId,
+    quantity: stockQuantity,
+    requestedMarginPercent: item.marginPercent,
+    requestedUnitPrice:
+      item.finalUnitPrice === undefined
+        ? undefined
+        : item.finalUnitPrice / unitFactor,
+  });
+
+  return {
+    ...calculated,
+    quantity: item.quantity,
+    enteredQuantity: item.quantity,
+    enteredUnit,
+    stockQuantity,
+    basePrice: calculated.basePrice * unitFactor,
+    unitPrice: calculated.unitPrice * unitFactor,
+  };
+}
 
 export async function calculateItemPriceAction(input: {
   customerId: string;
   productId: string;
   quantity: number;
+  enteredUnit?: string;
   marginPercent?: number;
   finalUnitPrice?: number;
 }) {
@@ -27,13 +101,16 @@ export async function calculateItemPriceAction(input: {
   }
 
   try {
-    const data = await calculateItemPrice({
+    const data = await calculateOrderItemPrice({
       sellerId: session.user.id,
       customerId: input.customerId,
-      productId: input.productId,
-      quantity: input.quantity,
-      requestedMarginPercent: input.marginPercent,
-      requestedUnitPrice: input.finalUnitPrice,
+      item: {
+        productId: input.productId,
+        quantity: input.quantity,
+        enteredUnit: input.enteredUnit,
+        marginPercent: input.marginPercent,
+        finalUnitPrice: input.finalUnitPrice,
+      },
     });
     return { data };
   } catch (error) {
@@ -73,18 +150,26 @@ export async function createOrderAction(
     // ou validado somente no frontend".
     const calculatedItems = await Promise.all(
       items.map((item) =>
-        calculateItemPrice({
+        calculateOrderItemPrice({
           sellerId,
           customerId,
-          productId: item.productId,
-          quantity: item.quantity,
-          requestedMarginPercent: item.marginPercent,
-          requestedUnitPrice: item.finalUnitPrice,
+          item,
         }),
       ),
     );
 
-    const insufficientStock = calculatedItems.find((item) => !item.stockOk);
+    const requestedStockByProduct = calculatedItems.reduce((totals, item) => {
+      totals.set(
+        item.productId,
+        (totals.get(item.productId) ?? 0) + item.stockQuantity,
+      );
+      return totals;
+    }, new Map<string, number>());
+    const insufficientStock = calculatedItems.find(
+      (item) =>
+        !item.stockOk ||
+        (requestedStockByProduct.get(item.productId) ?? 0) > item.availableStock,
+    );
     if (insufficientStock) {
       return {
         error: `Estoque insuficiente para ${insufficientStock.productName} (disponível: ${insufficientStock.availableStock}).`,
@@ -92,7 +177,8 @@ export async function createOrderAction(
     }
 
     const subtotal = calculatedItems.reduce(
-      (sum, item) => sum + item.basePrice * item.quantity,
+      (sum, item) =>
+        sum + item.basePrice * (1 + item.marginPercent / 100) * item.quantity,
       0,
     );
     const total = calculatedItems.reduce((sum, item) => sum + item.total, 0);
@@ -116,7 +202,9 @@ export async function createOrderAction(
           items: {
             create: calculatedItems.map((item) => ({
               productId: item.productId,
-              quantity: item.quantity,
+              quantity: item.stockQuantity,
+              enteredQuantity: item.enteredQuantity,
+              enteredUnit: item.enteredUnit,
               basePrice: item.basePrice,
               marginPercent: item.marginPercent,
               quantityDiscountPercent: item.discountPercent,
@@ -134,7 +222,7 @@ export async function createOrderAction(
             userId: sellerId,
             orderId: createdOrder.id,
             type: "OUT",
-            quantity: item.quantity,
+            quantity: item.stockQuantity,
             reason: `Venda - pedido ${createdOrder.id}`,
           },
         });

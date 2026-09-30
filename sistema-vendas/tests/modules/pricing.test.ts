@@ -1,5 +1,6 @@
 import {
   calculateFinalPrice,
+  getQuantityDiscountPercent,
   getProductStock,
   resolveMarginPercent,
 } from "@/lib/pricing";
@@ -8,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     stockMovement: { findMany: jest.fn() },
+    quantityDiscount: { findFirst: jest.fn() },
   },
 }));
 
@@ -59,5 +61,22 @@ describe("regras de precificacao", () => {
     ] as never);
 
     await expect(getProductStock("product-1")).resolves.toBe(11);
+  });
+
+  it("aplica a faixa ativa do vendedor que inclui a quantidade", async () => {
+    mockedPrisma.quantityDiscount.findFirst.mockResolvedValue({
+      discountPercent: 8,
+    } as never);
+
+    await expect(getQuantityDiscountPercent("seller-1", 12)).resolves.toBe(8);
+    expect(mockedPrisma.quantityDiscount.findFirst).toHaveBeenCalledWith({
+      where: {
+        sellerId: "seller-1",
+        active: true,
+        minQuantity: { lte: 12 },
+        OR: [{ maxQuantity: null }, { maxQuantity: { gte: 12 } }],
+      },
+      orderBy: { minQuantity: "desc" },
+    });
   });
 });

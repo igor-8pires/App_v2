@@ -21,6 +21,9 @@ type ProductFormProps = {
     categoryId: string;
     costPrice: number;
     description: string | null;
+    unit: string;
+    purchaseUnit: string | null;
+    unitsPerPurchaseUnit: number | null;
   };
 };
 
@@ -32,6 +35,11 @@ export function ProductForm({ categories, product }: ProductFormProps) {
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? "");
   const [costPrice, setCostPrice] = useState(product?.costPrice ?? 0);
   const [description, setDescription] = useState(product?.description ?? "");
+  const [unit, setUnit] = useState(product?.unit ?? "UN");
+  const [purchaseUnit, setPurchaseUnit] = useState(product?.purchaseUnit ?? "");
+  const [unitsPerPurchaseUnit, setUnitsPerPurchaseUnit] = useState<number | "">(
+    product?.unitsPerPurchaseUnit ?? "",
+  );
 
   const [newCategoryName, setNewCategoryName] = useState("");
   const [showNewCategory, setShowNewCategory] = useState(false);
@@ -78,6 +86,20 @@ export function ProductForm({ categories, product }: ProductFormProps) {
       return;
     }
 
+    if (!unit.trim()) {
+      setError("Informe a unidade base do produto.");
+      return;
+    }
+
+    if (
+      purchaseUnit.trim() &&
+      (!unitsPerPurchaseUnit || !Number.isInteger(unitsPerPurchaseUnit) ||
+        purchaseUnit.trim().toLocaleLowerCase() === unit.trim().toLocaleLowerCase())
+    ) {
+      setError("Informe uma unidade de compra diferente e um fator inteiro positivo.");
+      return;
+    }
+
     setSaving(true);
     const payload = {
       name,
@@ -85,6 +107,11 @@ export function ProductForm({ categories, product }: ProductFormProps) {
       categoryId,
       costPrice,
       description,
+      unit: unit.trim(),
+      purchaseUnit: purchaseUnit.trim() || null,
+      unitsPerPurchaseUnit: purchaseUnit.trim()
+        ? Number(unitsPerPurchaseUnit)
+        : null,
     };
 
     let result;
@@ -184,6 +211,46 @@ export function ProductForm({ categories, product }: ProductFormProps) {
             </button>
           </div>
         )}
+      </div>
+
+      <div>
+        <label className="text-sm font-medium">Unidade base (estoque e venda)</label>
+        <input
+          type="text"
+          value={unit}
+          onChange={(e) => setUnit(e.target.value)}
+          placeholder="UN, KG, L..."
+          maxLength={12}
+          className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label className="text-sm font-medium">Unidade de compra (opcional)</label>
+          <input
+            type="text"
+            value={purchaseUnit}
+            onChange={(e) => setPurchaseUnit(e.target.value)}
+            placeholder="CAIXA, FARDO..."
+            maxLength={12}
+            className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="text-sm font-medium">Unidades base por unidade de compra</label>
+          <input
+            type="number"
+            min="1"
+            step="1"
+            value={unitsPerPurchaseUnit}
+            disabled={!purchaseUnit.trim()}
+            onChange={(e) =>
+              setUnitsPerPurchaseUnit(e.target.value === "" ? "" : Number(e.target.value))
+            }
+            className="mt-1 w-full rounded-md border px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-400"
+          />
+        </div>
       </div>
 
       <div>

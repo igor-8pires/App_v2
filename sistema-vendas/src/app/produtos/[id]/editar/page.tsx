@@ -34,6 +34,9 @@ export default async function EditarProdutoPage({
           categoryId: product.categoryId,
           costPrice: product.costPrice,
           description: product.description,
+          unit: product.unit,
+          purchaseUnit: product.purchaseUnit,
+          unitsPerPurchaseUnit: product.unitsPerPurchaseUnit,
         }}
       />
     </main>

@@ -17,54 +17,54 @@ datasource db {
 // ----------------------------------------------------------------------------
 
 enum Role {
-  ADMIN
-  VENDEDOR
-  ENTREGADOR
+  ADMIN               //Administrador
+  VENDEDOR            //Vendedor
+  ENTREGADOR          //Entregador
 }
 
 enum OrderStatus {
-  DRAFT
-  CONFIRMED
-  SEPARATING
-  READY_FOR_DELIVERY
-  OUT_FOR_DELIVERY
-  DELIVERED
-  CANCELLED
+  DRAFT               //Rascunho
+  CONFIRMED           //Confirmado
+  SEPARATING          //Em separação
+  READY_FOR_DELIVERY  //Pronto p/entrega
+  OUT_FOR_DELIVERY    //Saiu p/entrega
+  DELIVERED           //Entregue
+  CANCELLED           //Cancelado
 }
 
 enum PaymentMethod {
-  DINHEIRO
-  PIX
-  CARTAO
-  OUTRO
+  DINHEIRO            //Dinheiro  
+  PIX                 //PIX
+  CARTAO              //Cartão
+  OUTRO               //Outro
 }
 
 enum PaymentStatus {
-  PENDING
-  PAID
-  CANCELLED
+  PENDING         //Pendente
+  PAID            //Pago  
+  CANCELLED       //Cancelado
 }
 
 enum StockMovementType {
-  IN
-  OUT
-  ADJUSTMENT
+  IN                //Entrada de estoque
+  OUT               //Saída de estoque
+  ADJUSTMENT        //Ajuste de estoque (positivo ou negativo)
 }
 
 enum DeliveryStatus {
-  ASSIGNED
-  OUT_FOR_DELIVERY
-  DELIVERED
-  FAILED
-  CANCELLED
+  ASSIGNED          //Atribuída a um entregador
+  OUT_FOR_DELIVERY  //Saiu para entrega
+  DELIVERED         //Entregue
+  FAILED            //Falhou
+  CANCELLED         //Cancelada
 }
 
 enum DeliveryOccurrenceType {
-  CUSTOMER_ABSENT
-  WRONG_ADDRESS
-  REFUSED
-  LOGISTICS_PROBLEM
-  OTHER
+  CUSTOMER_ABSENT   //Cliente ausente
+  WRONG_ADDRESS     //Endereço incorreto
+  REFUSED           //Recusado
+  LOGISTICS_PROBLEM //Problema de logística
+  OTHER             //Outro
 }
 
 // ----------------------------------------------------------------------------
@@ -72,24 +72,24 @@ enum DeliveryOccurrenceType {
 // ----------------------------------------------------------------------------
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  role         Role
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id           String   @id @default(cuid())  //UUID
+  name         String                         //Nome completo
+  email        String   @unique               //Email (login)
+  passwordHash String                         //Senha (hash)   
+  role         Role                           //Papel do usuário (ADMIN, VENDEDOR, ENTREGADOR)   
+  active       Boolean  @default(true)        //Ativo ou inativo
+  createdAt    DateTime @default(now())       //Data de criação
+  updatedAt    DateTime @updatedAt            //Data de atualização
 
-  sellerProfile       SellerProfile?
-  quantityDiscounts   QuantityDiscount[]
-  ordersAsSeller      Order[]               @relation("OrderSeller")
-  deliveriesAsCourier Delivery[]            @relation("DeliveryCourier")
-  stockMovements      StockMovement[]
-  deliveryOccurrences DeliveryOccurrence[]
-  auditLogs           AuditLog[]
+  sellerProfile       SellerProfile?          // Perfil de vendedor (se role = VENDEDOR)
+  quantityDiscounts   QuantityDiscount[]      // Descontos por quantidade (se role = VENDEDOR)
+  ordersAsSeller      Order[]               @relation("OrderSeller")      // Pedidos como vendedor (se role = VENDEDOR)
+  deliveriesAsCourier Delivery[]            @relation("DeliveryCourier")  // Entregas como entregador (se role = ENTREGADOR)  
+  stockMovements      StockMovement[]        // Movimentos de estoque realizados pelo usuário                             
+  deliveryOccurrences DeliveryOccurrence[]   // Ocorrências de entrega registradas pelo usuário
+  auditLogs           AuditLog[]            // Logs de auditoria realizados pelo usuário
 
-  @@index([role])
+  @@index([role])                         // Índice para consultas por papel do usuário
 }
 
 // ----------------------------------------------------------------------------
@@ -97,26 +97,26 @@ model User {
 // ----------------------------------------------------------------------------
 
 model Category {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id          String   @id @default(cuid())   //UUID
+  name        String                          //Nome da categoria
+  description String?                         //Descrição da categoria
+  active      Boolean  @default(true)         //Ativo ou inativo
+  createdAt   DateTime @default(now())        //Data de criação
+  updatedAt   DateTime @updatedAt            //Data de atualização
 
-  products Product[]
+  products Product[]                        // Produtos pertencentes a esta categoria
 }
 
 model Product {
-  id          String   @unique @default(cuid())
-  categoryId  String
-  name        String
-  sku         Int      @id @default(autoincrement())
-  description String?
-  costPrice   Float
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id          String   @unique @default(cuid())       //UUID
+  categoryId  String                                  //ID da categoria à qual o produto pertence
+  name        String                                  //Nome do produto 
+  sku         Int      @id @default(autoincrement())  //SKU (Stock Keeping Unit) — identificador único do produto
+  description String?                                 //Descrição do produto
+  costPrice   Float                                   //Preço de custo do produto
+  active      Boolean  @default(true)                 //Ativo ou inativo
+  createdAt   DateTime @default(now())                //Data de criação
+  updatedAt   DateTime @updatedAt                     //Data de atualização
 
   // Unidade em que o estoque é contado e exibido (ex: "UN", "KG", "L")
   unit                 String  @default("UN")
@@ -125,12 +125,12 @@ model Product {
   // Fator de conversão: 1 purchaseUnit = quantos "unit" (ex: 1 CAIXA = 12 UN -> 12)
   unitsPerPurchaseUnit Float?
 
-  category       Category        @relation(fields: [categoryId], references: [id])
-  basePrices     BasePrice[]
-  orderItems     OrderItem[]
-  stockMovements StockMovement[]
+  category       Category        @relation(fields: [categoryId], references: [id]) // Relação com a categoria do produto
+  basePrices     BasePrice[]                                                       // Preços base do produto por localização
+  orderItems     OrderItem[]                                                       // Itens de pedido que incluem este produto
+  stockMovements StockMovement[]                                                   // Movimentos de estoque relacionados a este produto 
 
-  @@index([categoryId])
+  @@index([categoryId])                                                            // Índice para consultas por categoria do produto 
 }
 
 // ----------------------------------------------------------------------------
@@ -253,6 +253,8 @@ model OrderItem {
   orderId                 String
   productId               String
   quantity                Int
+  enteredQuantity         Float?
+  enteredUnit             String?
   basePrice               Float
   marginPercent           Float
   quantityDiscountPercent Float

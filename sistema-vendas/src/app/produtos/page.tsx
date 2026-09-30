@@ -77,7 +77,10 @@ export default async function ProdutosPage({
             )}
             {products.map((product) => (
               <tr key={product.id} className="border-b last:border-0 hover:bg-gray-50">
-                <td className="px-4 py-3">{product.name}</td>
+                <td className="px-4 py-3">
+                  <p>{product.name}</p>
+                  <p className="text-xs text-gray-500">Unidade: {product.unit ?? "UN"}</p>
+                </td>
                 <td className="px-4 py-3 text-gray-500">{product.sku}</td>
                 <td className="px-4 py-3">{product.category.name}</td>
                 <td className="px-4 py-3">

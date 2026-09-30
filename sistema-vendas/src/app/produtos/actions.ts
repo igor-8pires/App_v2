@@ -20,6 +20,28 @@ const productSchema = z.object({
   categoryId: z.string().min(1, "Categoria é obrigatória."),
   costPrice: z.coerce.number().nonnegative("Custo não pode ser negativo."),
   description: z.string().optional(),
+  unit: z.string().trim().min(1, "Unidade base é obrigatória."),
+  purchaseUnit: z.string().trim().nullable().optional(),
+  unitsPerPurchaseUnit: z.number().int().positive().nullable().optional(),
+}).superRefine((data, ctx) => {
+  if (data.purchaseUnit && !data.unitsPerPurchaseUnit) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["unitsPerPurchaseUnit"],
+      message: "Informe o fator de conversão da unidade de compra.",
+    });
+  }
+
+  if (
+    data.purchaseUnit &&
+    data.purchaseUnit.toLocaleLowerCase() === data.unit.toLocaleLowerCase()
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["purchaseUnit"],
+      message: "A unidade de compra deve ser diferente da unidade base.",
+    });
+  }
 });
 
 export async function createProductAction(input: z.infer<typeof productSchema>) {
@@ -41,6 +63,11 @@ export async function createProductAction(input: z.infer<typeof productSchema>) 
       categoryId: parsed.data.categoryId,
       costPrice: parsed.data.costPrice,
       description: parsed.data.description,
+      unit: parsed.data.unit,
+      purchaseUnit: parsed.data.purchaseUnit || null,
+      unitsPerPurchaseUnit: parsed.data.purchaseUnit
+        ? parsed.data.unitsPerPurchaseUnit
+        : null,
     };
     const product = await prisma.product.create({
       data: productData,
@@ -91,7 +118,13 @@ export async function updateProductAction(
   try {
     const product = await prisma.product.update({
       where: { id: productId },
-      data: parsed.data,
+      data: {
+        ...parsed.data,
+        purchaseUnit: parsed.data.purchaseUnit || null,
+        unitsPerPurchaseUnit: parsed.data.purchaseUnit
+          ? parsed.data.unitsPerPurchaseUnit
+          : null,
+      },
     });
 
     await prisma.auditLog.create({

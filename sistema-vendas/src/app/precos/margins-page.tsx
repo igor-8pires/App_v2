@@ -1,12 +1,14 @@
 'use client'
 
 import React, { useState, useTransition } from 'react'
-import { updateSellerProfile } from '@/modules/pricing/actions'
+import { useRouter } from 'next/navigation'
+import { saveQuantityDiscount, updateSellerProfile } from '@/modules/pricing/actions'
 import {
   LocationOption,
   ProductOption,
   BasePriceDetail,
   SellerProfileDetail,
+  QuantityDiscountDetail,
   calculateFinalPrice,
 } from './pricing-queries'
 
@@ -15,6 +17,7 @@ interface MarginsPageProps {
   products: ProductOption[]
   basePrices: BasePriceDetail[]
   sellers: SellerProfileDetail[]
+  quantityDiscounts: QuantityDiscountDetail[]
 }
 
 export default function MargensEPrecosPage({
@@ -22,8 +25,10 @@ export default function MargensEPrecosPage({
   products = [],
   basePrices = [],
   sellers = [],
+  quantityDiscounts = [],
 }: MarginsPageProps) {
-  const [activeTab, setActiveTab] = useState<'vendedores' | 'simulador'>('vendedores')
+  const router = useRouter()
+  const [activeTab, setActiveTab] = useState<'vendedores' | 'descontos' | 'simulador'>('vendedores')
   const [isPending, startTransition] = useTransition()
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
@@ -33,6 +38,13 @@ export default function MargensEPrecosPage({
   const [minMargin, setMinMargin] = useState('5')
   const [maxMargin, setMaxMargin] = useState('30')
   const [allowOrderChange, setAllowOrderChange] = useState(true)
+
+  const [discountId, setDiscountId] = useState('')
+  const [discountSellerId, setDiscountSellerId] = useState('')
+  const [discountMinQuantity, setDiscountMinQuantity] = useState('10')
+  const [discountMaxQuantity, setDiscountMaxQuantity] = useState('')
+  const [discountPercent, setDiscountPercent] = useState('5')
+  const [discountActive, setDiscountActive] = useState(true)
 
   // Estados para o Simulador
   const [simProduct, setSimProduct] = useState('')
@@ -78,6 +90,67 @@ export default function MargensEPrecosPage({
     })
   }
 
+  const resetDiscountForm = () => {
+    setDiscountId('')
+    setDiscountSellerId('')
+    setDiscountMinQuantity('10')
+    setDiscountMaxQuantity('')
+    setDiscountPercent('5')
+    setDiscountActive(true)
+  }
+
+  const handleEditDiscount = (discount: QuantityDiscountDetail) => {
+    setDiscountId(discount.id)
+    setDiscountSellerId(discount.sellerId)
+    setDiscountMinQuantity(String(discount.minQuantity))
+    setDiscountMaxQuantity(discount.maxQuantity === null ? '' : String(discount.maxQuantity))
+    setDiscountPercent(String(discount.discountPercent))
+    setDiscountActive(discount.active)
+    setFeedback(null)
+  }
+
+  const handleSaveDiscount = (e: React.FormEvent) => {
+    e.preventDefault()
+    setFeedback(null)
+
+    startTransition(async () => {
+      const res = await saveQuantityDiscount({
+        ...(discountId ? { id: discountId } : {}),
+        sellerId: discountSellerId,
+        minQuantity: Number(discountMinQuantity),
+        maxQuantity: discountMaxQuantity ? Number(discountMaxQuantity) : null,
+        discountPercent: Number(discountPercent),
+        active: discountActive,
+      })
+
+      if (res.success) {
+        setFeedback({ type: 'success', message: 'Desconto por volume salvo com sucesso.' })
+        resetDiscountForm()
+        router.refresh()
+      } else {
+        setFeedback({ type: 'error', message: 'error' in res ? res.error : 'Confira os dados informados.' })
+      }
+    })
+  }
+
+  const handleToggleDiscount = (discount: QuantityDiscountDetail) => {
+    startTransition(async () => {
+      const res = await saveQuantityDiscount({
+        id: discount.id,
+        sellerId: discount.sellerId,
+        minQuantity: discount.minQuantity,
+        maxQuantity: discount.maxQuantity,
+        discountPercent: discount.discountPercent,
+        active: !discount.active,
+      })
+
+      setFeedback(res.success
+        ? { type: 'success', message: `Faixa ${discount.active ? 'desativada' : 'ativada'}.` }
+        : { type: 'error', message: 'error' in res ? res.error : 'Confira os dados da faixa.' })
+      if (res.success) router.refresh()
+    })
+  }
+
   // Cálculo da simulação de Preço Final
   const currentBasePrice = basePrices.find(
     (bp) => bp.productId === simProduct && bp.locationId === simLocation
@@ -107,6 +180,16 @@ export default function MargensEPrecosPage({
           }`}
         >
           Margens por Vendedor
+        </button>
+        <button
+          onClick={() => setActiveTab('descontos')}
+          className={`py-2 px-4 font-semibold text-sm transition-colors border-b-2 ${
+            activeTab === 'descontos'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          Descontos por Volume
         </button>
         <button
           onClick={() => setActiveTab('simulador')}
@@ -286,7 +369,152 @@ export default function MargensEPrecosPage({
         </div>
       )}
 
-      {/* ABA 2: Simulador de Preço Final por Localidade */}
+      {activeTab === 'descontos' && (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm lg:col-span-1">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xl font-semibold text-gray-800">
+                {discountId ? 'Editar faixa' : 'Nova faixa'}
+              </h2>
+              {discountId && (
+                <button type="button" onClick={resetDiscountForm} className="text-sm text-blue-700 hover:underline">
+                  Nova
+                </button>
+              )}
+            </div>
+            <form onSubmit={handleSaveDiscount} className="space-y-4">
+              <div>
+                <label htmlFor="discount-seller" className="mb-1 block text-sm font-medium text-gray-700">
+                  Vendedor
+                </label>
+                <select
+                  id="discount-seller"
+                  value={discountSellerId}
+                  onChange={(e) => setDiscountSellerId(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  required
+                >
+                  <option value="">Selecione um vendedor</option>
+                  {sellers.map((seller) => (
+                    <option key={seller.sellerId} value={seller.sellerId}>{seller.sellerName}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="discount-min" className="mb-1 block text-sm font-medium text-gray-700">
+                    Quantidade mínima
+                  </label>
+                  <input
+                    id="discount-min"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={discountMinQuantity}
+                    onChange={(e) => setDiscountMinQuantity(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="discount-max" className="mb-1 block text-sm font-medium text-gray-700">
+                    Quantidade máxima
+                  </label>
+                  <input
+                    id="discount-max"
+                    type="number"
+                    min={discountMinQuantity || '1'}
+                    step="1"
+                    value={discountMaxQuantity}
+                    onChange={(e) => setDiscountMaxQuantity(e.target.value)}
+                    placeholder="Sem limite"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="discount-percent" className="mb-1 block text-sm font-medium text-gray-700">
+                  Desconto (%)
+                </label>
+                <input
+                  id="discount-percent"
+                  type="number"
+                  min="0.01"
+                  max="100"
+                  step="0.01"
+                  value={discountPercent}
+                  onChange={(e) => setDiscountPercent(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  required
+                />
+              </div>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={discountActive}
+                  onChange={(e) => setDiscountActive(e.target.checked)}
+                  className="rounded border-gray-300 text-blue-600"
+                />
+                Faixa ativa
+              </label>
+              <button
+                type="submit"
+                disabled={isPending}
+                className="w-full rounded-lg bg-blue-600 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                {isPending ? 'Salvando...' : 'Salvar faixa'}
+              </button>
+            </form>
+          </section>
+
+          <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm lg:col-span-2">
+            <h2 className="text-xl font-semibold text-gray-800">Faixas cadastradas</h2>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b bg-gray-50 text-xs uppercase text-gray-600">
+                    <th className="px-4 py-3">Vendedor</th>
+                    <th className="px-4 py-3">Quantidade</th>
+                    <th className="px-4 py-3">Desconto</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {quantityDiscounts.length === 0 ? (
+                    <tr><td colSpan={5} className="py-6 text-center text-gray-500">Nenhuma faixa cadastrada.</td></tr>
+                  ) : quantityDiscounts.map((discount) => (
+                    <tr key={discount.id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3 font-medium text-gray-900">{discount.sellerName}</td>
+                      <td className="px-4 py-3 text-gray-700">
+                        {discount.minQuantity} a {discount.maxQuantity ?? 'sem limite'} unidades
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-gray-900">{discount.discountPercent}%</td>
+                      <td className="px-4 py-3">
+                        <span className={discount.active ? 'text-green-700' : 'text-gray-500'}>
+                          {discount.active ? 'Ativa' : 'Inativa'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex gap-3">
+                          <button type="button" onClick={() => handleEditDiscount(discount)} className="font-medium text-blue-700 hover:underline">
+                            Editar
+                          </button>
+                          <button type="button" disabled={isPending} onClick={() => handleToggleDiscount(discount)} className="font-medium text-gray-700 hover:underline disabled:opacity-50">
+                            {discount.active ? 'Desativar' : 'Ativar'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ABA 3: Simulador de Preço Final por Localidade */}
       {activeTab === 'simulador' && (
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-6">
           <h2 className="text-xl font-semibold text-gray-800">
