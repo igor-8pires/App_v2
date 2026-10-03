@@ -4,7 +4,11 @@
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { calculateItemPrice, PricingError } from "@/lib/pricing";
+import {
+  calculateItemPrice,
+  PricingError,
+  resolveQuantityDiscountPercents,
+} from "@/lib/pricing";
 import { convertToBaseUnit, StockUnitError } from "@/lib/stock-unit";
 
 const itemSchema = z.object({
@@ -15,14 +19,74 @@ const itemSchema = z.object({
   finalUnitPrice: z.coerce.number().positive().optional(),
 });
 
+async function resolveOrderDiscounts(
+  sellerId: string,
+  items: Array<z.infer<typeof itemSchema>>,
+) {
+  const products = await prisma.product.findMany({
+    where: {
+      id: { in: [...new Set(items.map((item) => item.productId))] },
+      active: true,
+    },
+    select: {
+      id: true,
+      categoryId: true,
+      unit: true,
+      purchaseUnit: true,
+      unitsPerPurchaseUnit: true,
+    },
+  });
+  const productById = new Map(products.map((product) => [product.id, product]));
+
+  const discountItems = items.map((item) => {
+    const product = productById.get(item.productId);
+    if (!product) throw new PricingError("Produto não encontrado ou inativo.");
+
+    const enteredUnit = item.enteredUnit ?? product.unit;
+    let baseQuantity: number;
+    try {
+      baseQuantity = convertToBaseUnit({
+        enteredQuantity: item.quantity,
+        enteredUnit,
+        productUnit: product.unit,
+        purchaseUnit: product.purchaseUnit,
+        unitsPerPurchaseUnit: product.unitsPerPurchaseUnit,
+      });
+    } catch (error) {
+      if (error instanceof StockUnitError) throw new PricingError(error.message);
+      throw error;
+    }
+
+    if (!Number.isInteger(baseQuantity)) {
+      throw new PricingError("A conversão deve resultar em uma quantidade inteira da unidade base.");
+    }
+
+    return {
+      productId: product.id,
+      categoryId: product.categoryId,
+      baseUnit: product.unit,
+      purchaseUnit: product.purchaseUnit,
+      unitsPerPurchaseUnit: product.unitsPerPurchaseUnit,
+      baseQuantity,
+    };
+  });
+
+  const rules = await prisma.quantityDiscount.findMany({
+    where: { sellerId, active: true },
+  });
+  return resolveQuantityDiscountPercents(rules, discountItems);
+}
+
 async function calculateOrderItemPrice({
   sellerId,
   customerId,
   item,
+  quantityDiscountPercent,
 }: {
   sellerId: string;
   customerId: string;
   item: z.infer<typeof itemSchema>;
+  quantityDiscountPercent?: number;
 }) {
   const product = await prisma.product.findUnique({
     where: { id: item.productId },
@@ -68,6 +132,7 @@ async function calculateOrderItemPrice({
     customerId,
     productId: item.productId,
     quantity: stockQuantity,
+    quantityDiscountPercent,
     requestedMarginPercent: item.marginPercent,
     requestedUnitPrice:
       item.finalUnitPrice === undefined
@@ -86,6 +151,28 @@ async function calculateOrderItemPrice({
   };
 }
 
+async function calculateOrderItemsPrice({
+  sellerId,
+  customerId,
+  items,
+}: {
+  sellerId: string;
+  customerId: string;
+  items: Array<z.infer<typeof itemSchema>>;
+}) {
+  const discounts = await resolveOrderDiscounts(sellerId, items);
+  return Promise.all(
+    items.map((item, index) =>
+      calculateOrderItemPrice({
+        sellerId,
+        customerId,
+        item,
+        quantityDiscountPercent: discounts[index],
+      }),
+    ),
+  );
+}
+
 export async function calculateItemPriceAction(input: {
   customerId: string;
   productId: string;
@@ -93,6 +180,7 @@ export async function calculateItemPriceAction(input: {
   enteredUnit?: string;
   marginPercent?: number;
   finalUnitPrice?: number;
+  discountItems?: Array<Pick<z.infer<typeof itemSchema>, "productId" | "quantity" | "enteredUnit">>;
 }) {
   const session = await auth();
 
@@ -101,16 +189,22 @@ export async function calculateItemPriceAction(input: {
   }
 
   try {
+    const item = {
+      productId: input.productId,
+      quantity: input.quantity,
+      enteredUnit: input.enteredUnit,
+      marginPercent: input.marginPercent,
+      finalUnitPrice: input.finalUnitPrice,
+    };
+    const discounts = await resolveOrderDiscounts(session.user.id, [
+      ...(input.discountItems ?? []),
+      item,
+    ]);
     const data = await calculateOrderItemPrice({
       sellerId: session.user.id,
       customerId: input.customerId,
-      item: {
-        productId: input.productId,
-        quantity: input.quantity,
-        enteredUnit: input.enteredUnit,
-        marginPercent: input.marginPercent,
-        finalUnitPrice: input.finalUnitPrice,
-      },
+      item,
+      quantityDiscountPercent: discounts[discounts.length - 1],
     });
     return { data };
   } catch (error) {
@@ -119,6 +213,37 @@ export async function calculateItemPriceAction(input: {
     }
     console.error(error);
     return { error: "Erro ao calcular preço." };
+  }
+}
+
+const calculateOrderItemsSchema = z.object({
+  customerId: z.string().min(1),
+  items: z.array(itemSchema).min(1).max(100),
+});
+
+export async function calculateOrderItemsPriceAction(
+  input: z.infer<typeof calculateOrderItemsSchema>,
+) {
+  const session = await auth();
+
+  if (!session?.user || !["ADMIN", "VENDEDOR"].includes(session.user.role)) {
+    return { error: "Não autorizado." };
+  }
+
+  const parsed = calculateOrderItemsSchema.safeParse(input);
+  if (!parsed.success) return { error: "Dados inválidos." };
+
+  try {
+    const data = await calculateOrderItemsPrice({
+      sellerId: session.user.id,
+      customerId: parsed.data.customerId,
+      items: parsed.data.items,
+    });
+    return { data };
+  } catch (error) {
+    if (error instanceof PricingError) return { error: error.message };
+    console.error(error);
+    return { error: "Erro ao calcular preços do pedido." };
   }
 }
 
@@ -148,15 +273,11 @@ export async function createOrderAction(
     // Recalcula TUDO no backend, ignorando qualquer preço vindo do
     // cliente — design.md §4: "o preço final nunca deve ser calculado
     // ou validado somente no frontend".
-    const calculatedItems = await Promise.all(
-      items.map((item) =>
-        calculateOrderItemPrice({
-          sellerId,
-          customerId,
-          item,
-        }),
-      ),
-    );
+    const calculatedItems = await calculateOrderItemsPrice({
+      sellerId,
+      customerId,
+      items,
+    });
 
     const requestedStockByProduct = calculatedItems.reduce((totals, item) => {
       totals.set(
@@ -178,11 +299,15 @@ export async function createOrderAction(
 
     const subtotal = calculatedItems.reduce(
       (sum, item) =>
-        sum + item.basePrice * (1 + item.marginPercent / 100) * item.quantity,
+        sum +
+        item.basePrice *
+          (1 + item.defaultMarginPercent / 100) *
+          (1 - item.discountPercent / 100) *
+          item.quantity,
       0,
     );
     const total = calculatedItems.reduce((sum, item) => sum + item.total, 0);
-    const discount = subtotal - total;
+    const discount = Math.max(subtotal - total, 0);
     const appliedMarginPercent = calculatedItems[0]?.marginPercent ?? 0;
     const defaultMarginPercent = calculatedItems[0]?.defaultMarginPercent ?? 0;
 

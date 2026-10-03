@@ -48,6 +48,7 @@ export default async function DashboardPage() {
               productName: item.product.name,
               quantity: item.enteredQuantity ?? item.quantity,
               unit: item.enteredUnit ?? item.product.unit,
+              total: Number(item.total),
             })),
           }))}
         />

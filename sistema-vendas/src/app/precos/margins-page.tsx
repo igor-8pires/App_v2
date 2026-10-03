@@ -41,15 +41,48 @@ export default function MargensEPrecosPage({
 
   const [discountId, setDiscountId] = useState('')
   const [discountSellerId, setDiscountSellerId] = useState('')
+  const [discountScope, setDiscountScope] = useState<'ALL' | 'CATEGORY' | 'PRODUCT'>('ALL')
+  const [discountCategoryId, setDiscountCategoryId] = useState('')
+  const [discountProductId, setDiscountProductId] = useState('')
+  const [discountBaseUnit, setDiscountBaseUnit] = useState('')
+  const [discountUnit, setDiscountUnit] = useState('')
   const [discountMinQuantity, setDiscountMinQuantity] = useState('10')
   const [discountMaxQuantity, setDiscountMaxQuantity] = useState('')
-  const [discountPercent, setDiscountPercent] = useState('5')
+  const [discountPercent, setDiscountPercent] = useState<string>('5')
   const [discountActive, setDiscountActive] = useState(true)
 
   // Estados para o Simulador
   const [simProduct, setSimProduct] = useState('')
   const [simLocation, setSimLocation] = useState('')
   const [simSeller, setSimSeller] = useState('')
+
+  const discountCategories = Array.from(
+    new Map(products.map((product) => [product.categoryId, {
+      id: product.categoryId,
+      name: product.categoryName,
+    }])).values(),
+  )
+  const discountBaseUnitOptions = Array.from(new Set(
+    products
+      .filter((product) => product.categoryId === discountCategoryId)
+      .map((product) => product.unit),
+  ))
+  const selectedDiscountProduct = products.find((product) => product.id === discountProductId)
+  const productsForDiscountUnit = discountScope === 'CATEGORY'
+    ? products.filter((product) =>
+        product.categoryId === discountCategoryId && product.unit === discountBaseUnit,
+      )
+    : selectedDiscountProduct
+      ? [selectedDiscountProduct]
+      : []
+  const discountUnitOptions = Array.from(new Set(
+    productsForDiscountUnit.flatMap((product) => [
+      product.unit,
+      ...(product.purchaseUnit && product.unitsPerPurchaseUnit && product.unitsPerPurchaseUnit > 0
+        ? [product.purchaseUnit]
+        : []),
+    ]),
+  ))
 
   // Atualizar campos ao selecionar um vendedor
   const handleSelectSeller = (sellerId: string) => {
@@ -93,6 +126,11 @@ export default function MargensEPrecosPage({
   const resetDiscountForm = () => {
     setDiscountId('')
     setDiscountSellerId('')
+    setDiscountScope('ALL')
+    setDiscountCategoryId('')
+    setDiscountProductId('')
+    setDiscountBaseUnit('')
+    setDiscountUnit('')
     setDiscountMinQuantity('10')
     setDiscountMaxQuantity('')
     setDiscountPercent('5')
@@ -102,6 +140,11 @@ export default function MargensEPrecosPage({
   const handleEditDiscount = (discount: QuantityDiscountDetail) => {
     setDiscountId(discount.id)
     setDiscountSellerId(discount.sellerId)
+    setDiscountScope(discount.productId ? 'PRODUCT' : discount.categoryId ? 'CATEGORY' : 'ALL')
+    setDiscountCategoryId(discount.categoryId ?? '')
+    setDiscountProductId(discount.productId ?? '')
+    setDiscountBaseUnit(discount.baseUnit ?? '')
+    setDiscountUnit(discount.unit ?? '')
     setDiscountMinQuantity(String(discount.minQuantity))
     setDiscountMaxQuantity(discount.maxQuantity === null ? '' : String(discount.maxQuantity))
     setDiscountPercent(String(discount.discountPercent))
@@ -117,6 +160,10 @@ export default function MargensEPrecosPage({
       const res = await saveQuantityDiscount({
         ...(discountId ? { id: discountId } : {}),
         sellerId: discountSellerId,
+        categoryId: discountScope === 'CATEGORY' ? discountCategoryId : null,
+        productId: discountScope === 'PRODUCT' ? discountProductId : null,
+        baseUnit: discountScope === 'ALL' ? null : discountBaseUnit,
+        unit: discountScope === 'ALL' ? null : discountUnit,
         minQuantity: Number(discountMinQuantity),
         maxQuantity: discountMaxQuantity ? Number(discountMaxQuantity) : null,
         discountPercent: Number(discountPercent),
@@ -128,7 +175,7 @@ export default function MargensEPrecosPage({
         resetDiscountForm()
         router.refresh()
       } else {
-        setFeedback({ type: 'error', message: 'error' in res ? res.error : 'Confira os dados informados.' })
+        setFeedback({ type: 'error', message: 'error' in res ? res.error ?? 'Confira os dados informados.' : 'Confira os dados informados.' })
       }
     })
   }
@@ -138,6 +185,10 @@ export default function MargensEPrecosPage({
       const res = await saveQuantityDiscount({
         id: discount.id,
         sellerId: discount.sellerId,
+        categoryId: discount.categoryId,
+        productId: discount.productId,
+        baseUnit: discount.baseUnit,
+        unit: discount.unit,
         minQuantity: discount.minQuantity,
         maxQuantity: discount.maxQuantity,
         discountPercent: discount.discountPercent,
@@ -146,7 +197,7 @@ export default function MargensEPrecosPage({
 
       setFeedback(res.success
         ? { type: 'success', message: `Faixa ${discount.active ? 'desativada' : 'ativada'}.` }
-        : { type: 'error', message: 'error' in res ? res.error : 'Confira os dados da faixa.' })
+        : { type: 'error', message: 'error' in res ? res.error ?? 'Confira os dados da faixa.' : 'Confira os dados da faixa.' })
       if (res.success) router.refresh()
     })
   }
@@ -400,10 +451,125 @@ export default function MargensEPrecosPage({
                   ))}
                 </select>
               </div>
+              <div>
+                <label htmlFor="discount-scope" className="mb-1 block text-sm font-medium text-gray-700">
+                  Aplicar a
+                </label>
+                <select
+                  id="discount-scope"
+                  value={discountScope}
+                  onChange={(event) => {
+                    setDiscountScope(event.target.value as 'ALL' | 'CATEGORY' | 'PRODUCT')
+                    setDiscountCategoryId('')
+                    setDiscountProductId('')
+                    setDiscountBaseUnit('')
+                    setDiscountUnit('')
+                  }}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                >
+                  <option value="ALL">Todos os produtos</option>
+                  <option value="CATEGORY">Categoria</option>
+                  <option value="PRODUCT">Produto</option>
+                </select>
+              </div>
+              {discountScope === 'CATEGORY' && (
+                <>
+                  <div>
+                    <label htmlFor="discount-category" className="mb-1 block text-sm font-medium text-gray-700">
+                      Categoria
+                    </label>
+                    <select
+                      id="discount-category"
+                      value={discountCategoryId}
+                      onChange={(event) => {
+                        setDiscountCategoryId(event.target.value)
+                        setDiscountBaseUnit('')
+                        setDiscountUnit('')
+                      }}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                      required
+                    >
+                      <option value="">Selecione uma categoria</option>
+                      {discountCategories.map((category) => (
+                        <option key={category.id} value={category.id}>{category.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="discount-base-unit" className="mb-1 block text-sm font-medium text-gray-700">
+                      Unidade-base dos produtos
+                    </label>
+                    <select
+                      id="discount-base-unit"
+                      value={discountBaseUnit}
+                      onChange={(event) => {
+                        setDiscountBaseUnit(event.target.value)
+                        setDiscountUnit('')
+                      }}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                      required
+                      disabled={!discountCategoryId}
+                    >
+                      <option value="">Selecione a unidade-base</option>
+                      {discountBaseUnitOptions.map((unit) => (
+                        <option key={unit} value={unit}>{unit}</option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+              {discountScope === 'PRODUCT' && (
+                <div>
+                  <label htmlFor="discount-product" className="mb-1 block text-sm font-medium text-gray-700">
+                    Produto
+                  </label>
+                  <select
+                    id="discount-product"
+                    value={discountProductId}
+                    onChange={(event) => {
+                      const product = products.find((item) => item.id === event.target.value)
+                      setDiscountProductId(event.target.value)
+                      setDiscountBaseUnit(product?.unit ?? '')
+                      setDiscountUnit(product?.unit ?? '')
+                    }}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    required
+                  >
+                    <option value="">Selecione um produto</option>
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name} ({product.unit})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {discountScope !== 'ALL' && (
+                <div>
+                  <label htmlFor="discount-unit" className="mb-1 block text-sm font-medium text-gray-700">
+                    Unidade da faixa
+                  </label>
+                  <select
+                    id="discount-unit"
+                    value={discountUnit}
+                    onChange={(event) => setDiscountUnit(event.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    required
+                    disabled={discountScope === 'CATEGORY' ? !discountBaseUnit : !discountProductId}
+                  >
+                    <option value="">Selecione uma unidade</option>
+                    {discountUnitOptions.map((unit) => (
+                      <option key={unit} value={unit}>
+                        {unit}{unit === discountBaseUnit ? ' (base)' : ' (compra)'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="discount-min" className="mb-1 block text-sm font-medium text-gray-700">
-                    Quantidade mínima
+                    Quantidade mínima {discountUnit ? `(${discountUnit})` : '(unidade-base do produto)'}
                   </label>
                   <input
                     id="discount-min"
@@ -418,7 +584,7 @@ export default function MargensEPrecosPage({
                 </div>
                 <div>
                   <label htmlFor="discount-max" className="mb-1 block text-sm font-medium text-gray-700">
-                    Quantidade máxima
+                    Quantidade máxima {discountUnit ? `(${discountUnit})` : '(unidade-base do produto)'}
                   </label>
                   <input
                     id="discount-max"
@@ -432,6 +598,13 @@ export default function MargensEPrecosPage({
                   />
                 </div>
               </div>
+              <p className="text-xs text-gray-500">
+                {discountScope === 'CATEGORY'
+                  ? 'A quantidade soma produtos da categoria com a mesma unidade-base e compatíveis com a unidade escolhida.'
+                  : discountScope === 'PRODUCT'
+                    ? 'A quantidade total do produto é convertida para a unidade escolhida antes de aplicar a faixa.'
+                    : 'A faixa geral considera a quantidade de cada produto em sua unidade-base.'}
+              </p>
               <div>
                 <label htmlFor="discount-percent" className="mb-1 block text-sm font-medium text-gray-700">
                   Desconto (%)
@@ -474,6 +647,7 @@ export default function MargensEPrecosPage({
                 <thead>
                   <tr className="border-b bg-gray-50 text-xs uppercase text-gray-600">
                     <th className="px-4 py-3">Vendedor</th>
+                    <th className="px-4 py-3">Aplicação</th>
                     <th className="px-4 py-3">Quantidade</th>
                     <th className="px-4 py-3">Desconto</th>
                     <th className="px-4 py-3">Status</th>
@@ -482,12 +656,19 @@ export default function MargensEPrecosPage({
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {quantityDiscounts.length === 0 ? (
-                    <tr><td colSpan={5} className="py-6 text-center text-gray-500">Nenhuma faixa cadastrada.</td></tr>
+                    <tr><td colSpan={6} className="py-6 text-center text-gray-500">Nenhuma faixa cadastrada.</td></tr>
                   ) : quantityDiscounts.map((discount) => (
                     <tr key={discount.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3 font-medium text-gray-900">{discount.sellerName}</td>
                       <td className="px-4 py-3 text-gray-700">
-                        {discount.minQuantity} a {discount.maxQuantity ?? 'sem limite'} unidades
+                        {discount.productName
+                          ? `${discount.productName} (${discount.baseUnit})`
+                          : discount.categoryName
+                            ? `${discount.categoryName} (${discount.baseUnit})`
+                            : 'Todos os produtos'}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700">
+                        {discount.minQuantity} a {discount.maxQuantity ?? 'sem limite'} {discount.unit ?? 'unidade-base'}
                       </td>
                       <td className="px-4 py-3 font-semibold text-gray-900">{discount.discountPercent}%</td>
                       <td className="px-4 py-3">

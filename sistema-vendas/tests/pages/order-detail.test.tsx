@@ -1,0 +1,78 @@
+import { render, screen } from "@testing-library/react";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import PedidoDetalhePage from "@/app/pedidos/[id]/page";
+
+jest.mock("@/lib/auth", () => ({ auth: jest.fn() }));
+jest.mock("@/lib/prisma", () => ({
+  prisma: { order: { findUnique: jest.fn() } },
+}));
+jest.mock("next/navigation", () => ({
+  redirect: jest.fn(),
+  notFound: jest.fn(),
+}));
+
+const mockedAuth = jest.mocked(auth);
+const mockedFindOrder = jest.mocked(prisma.order.findUnique);
+const mockedRedirect = jest.mocked(redirect);
+
+function makeOrder(marginPercent: number, total: number) {
+  return {
+    id: "order-1",
+    sellerId: "seller-1",
+    status: "CONFIRMED",
+    defaultMarginPercent: 20,
+    subtotal: 114,
+    discount: 5,
+    total,
+    createdAt: new Date("2026-09-30T12:00:00Z"),
+    updatedAt: new Date("2026-09-30T12:00:00Z"),
+    customer: { name: "Cliente 1", address: null, phone: null },
+    seller: { name: "Vendedor 1" },
+    items: [
+      {
+        id: "item-1",
+        enteredQuantity: 1,
+        enteredUnit: "UN",
+        quantity: 1,
+        basePrice: 100,
+        marginPercent,
+        quantityDiscountPercent: 5,
+        total,
+        product: { name: "Produto 1", unit: "UN" },
+      },
+    ],
+    deliveries: [],
+  };
+}
+
+describe("detalhe do pedido", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAuth.mockResolvedValue({
+      user: { id: "seller-1", role: "VENDEDOR" },
+    } as never);
+  });
+
+  it("oculta desconto quando só existe desconto por quantidade", async () => {
+    mockedFindOrder.mockResolvedValue(makeOrder(20, 114) as never);
+
+    render(await PedidoDetalhePage({ params: Promise.resolve({ id: "order-1" }) }));
+
+    expect(screen.queryByText("Desconto")).not.toBeInTheDocument();
+    expect(screen.queryByText("Subtotal")).not.toBeInTheDocument();
+  });
+
+  it("mostra desconto quando o preço foi reduzido abaixo do padrão", async () => {
+    mockedFindOrder.mockResolvedValue(makeOrder(14, 108.3) as never);
+
+    render(await PedidoDetalhePage({ params: Promise.resolve({ id: "order-1" }) }));
+
+    expect(screen.getByText("Desconto")).toBeInTheDocument();
+    expect(screen.getByText("Subtotal")).toBeInTheDocument();
+    expect(screen.getByText(/114,00/)).toBeInTheDocument();
+    expect(screen.getByText(/5,70/)).toBeInTheDocument();
+    expect(mockedRedirect).not.toHaveBeenCalled();
+  });
+});

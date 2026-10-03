@@ -2,6 +2,7 @@ import {
   calculateFinalPrice,
   getQuantityDiscountPercent,
   getProductStock,
+  resolveQuantityDiscountPercents,
   resolveMarginPercent,
 } from "@/lib/pricing";
 import { prisma } from "@/lib/prisma";
@@ -78,5 +79,48 @@ describe("regras de precificacao", () => {
       },
       orderBy: { minQuantity: "desc" },
     });
+  });
+
+  it("soma quantidades compatíveis na faixa da categoria e prioriza faixa do produto", () => {
+    const items = [
+      {
+        productId: "product-1",
+        categoryId: "category-1",
+        baseUnit: "UN",
+        purchaseUnit: "CAIXA",
+        unitsPerPurchaseUnit: 10,
+        baseQuantity: 60,
+      },
+      {
+        productId: "product-2",
+        categoryId: "category-1",
+        baseUnit: "UN",
+        purchaseUnit: "CAIXA",
+        unitsPerPurchaseUnit: 20,
+        baseQuantity: 80,
+      },
+    ];
+    const rules = [
+      {
+        categoryId: "category-1",
+        productId: null,
+        baseUnit: "UN",
+        unit: "CAIXA",
+        minQuantity: 5,
+        maxQuantity: 10,
+        discountPercent: 10,
+      },
+      {
+        categoryId: null,
+        productId: "product-2",
+        baseUnit: "UN",
+        unit: "CAIXA",
+        minQuantity: 1,
+        maxQuantity: 5,
+        discountPercent: 15,
+      },
+    ];
+
+    expect(resolveQuantityDiscountPercents(rules, items)).toEqual([10, 15]);
   });
 });

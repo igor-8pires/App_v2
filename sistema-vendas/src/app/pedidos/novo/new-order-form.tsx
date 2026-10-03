@@ -3,7 +3,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { calculateItemPriceAction, createOrderAction } from "./actions";
+import {
+  calculateItemPriceAction,
+  calculateOrderItemsPriceAction,
+  createOrderAction,
+} from "./actions";
 import { getLoginUrl } from "@/lib/client-auth";
 import { saveOfflineDraftOrder } from "@/lib/offline-sync";
 
@@ -25,6 +29,7 @@ type CartItem = {
   productId: string;
   productName: string;
   quantity: number;
+  stockQuantity: number;
   enteredUnit: string;
   marginPercent: number;
   basePrice: number;
@@ -33,6 +38,16 @@ type CartItem = {
   total: number;
   standardPrice: number;
   priceWasEdited: boolean;
+  stockOk: boolean;
+  availableStock: number;
+};
+
+type OrderPriceInput = {
+  productId: string;
+  quantity: number;
+  enteredUnit: string;
+  marginPercent?: number;
+  finalUnitPrice?: number;
 };
 
 function formatBRL(value: number) {
@@ -55,6 +70,7 @@ export function NewOrderForm({
   const [enteredUnit, setEnteredUnit] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [finalUnitPrice, setFinalUnitPrice] = useState<number | "">("");
+  const [autoUnitPrice, setAutoUnitPrice] = useState<number | "">("");
   const [items, setItems] = useState<CartItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loadingItem, setLoadingItem] = useState(false);
@@ -70,6 +86,47 @@ export function NewOrderForm({
     router.push(getLoginUrl());
   }
 
+  function toOrderPriceInput(item: CartItem): OrderPriceInput {
+    return {
+      productId: item.productId,
+      quantity: item.quantity,
+      enteredUnit: item.enteredUnit,
+      ...(item.priceWasEdited
+        ? { finalUnitPrice: item.unitPrice }
+        : { marginPercent: item.marginPercent }),
+    };
+  }
+
+  async function repriceCart(priceItems: OrderPriceInput[]) {
+    const result = await calculateOrderItemsPriceAction({
+      customerId,
+      items: priceItems,
+    });
+
+    if (result.error || !result.data) {
+      return { error: result.error ?? "Erro ao recalcular os itens." };
+    }
+
+    return {
+      data: result.data.map((data) => ({
+        productId: data.productId,
+        productName: data.productName,
+        quantity: data.quantity,
+        stockQuantity: data.stockQuantity,
+        enteredUnit: data.enteredUnit,
+        marginPercent: data.marginPercent,
+        basePrice: data.basePrice,
+        discountPercent: data.discountPercent,
+        unitPrice: data.unitPrice,
+        total: data.total,
+        standardPrice: data.standardPrice,
+        priceWasEdited: data.priceWasEdited,
+        stockOk: data.stockOk,
+        availableStock: data.availableStock,
+      })),
+    };
+  }
+
   useEffect(() => {
     if (!customerId || !productId || quantity <= 0) {
       return;
@@ -82,19 +139,28 @@ export function NewOrderForm({
       productId,
       quantity,
       enteredUnit,
+      discountItems: items.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        enteredUnit: item.enteredUnit,
+      })),
     })
       .then((result) => {
         if (cancelled || result.error || !result.data) return;
         setFinalUnitPrice(result.data.unitPrice);
+        setAutoUnitPrice(result.data.unitPrice);
       })
       .catch(() => {
-        if (!cancelled) setFinalUnitPrice("");
+        if (!cancelled) {
+          setFinalUnitPrice("");
+          setAutoUnitPrice("");
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [customerId, productId, quantity, enteredUnit]);
+  }, [customerId, productId, quantity, enteredUnit, items]);
 
   async function handleAddItem() {
     setError(null);
@@ -109,16 +175,22 @@ export function NewOrderForm({
       return;
     }
 
+    const priceWasEdited =
+      autoUnitPrice === "" ||
+      Math.abs(Number(finalUnitPrice) - autoUnitPrice) > 0.005;
+    const candidate: OrderPriceInput = {
+      productId,
+      quantity,
+      enteredUnit,
+      ...(priceWasEdited
+        ? { finalUnitPrice: Number(finalUnitPrice) }
+        : { marginPercent: sellerProfile.defaultMarginPercent }),
+    };
+
     setLoadingItem(true);
     let result;
     try {
-      result = await calculateItemPriceAction({
-        customerId,
-        productId,
-        quantity,
-        enteredUnit,
-        finalUnitPrice,
-      });
+      result = await repriceCart([...items.map(toOrderPriceInput), candidate]);
     } catch {
       goToLogin();
       return;
@@ -135,42 +207,53 @@ export function NewOrderForm({
       return;
     }
 
-    const data = result.data;
-
-    if (!data.stockOk) {
+    const requestedStockByProduct = result.data.reduce((totals, item) => {
+      totals.set(item.productId, (totals.get(item.productId) ?? 0) + item.stockQuantity);
+      return totals;
+    }, new Map<string, number>());
+    const insufficientStock = result.data.find(
+      (item) =>
+        !item.stockOk ||
+        (requestedStockByProduct.get(item.productId) ?? 0) > item.availableStock,
+    );
+    if (insufficientStock) {
       setError(
-        `Estoque insuficiente para ${data.productName} (disponível: ${data.availableStock}).`,
+        `Estoque insuficiente para ${insufficientStock.productName} (disponível: ${insufficientStock.availableStock}).`,
       );
       return;
     }
 
-    setItems((prev) => [
-      ...prev,
-      {
-        productId: data.productId,
-        productName: data.productName,
-        quantity: data.quantity,
-        enteredUnit: data.enteredUnit,
-        marginPercent: data.marginPercent,
-        basePrice: data.basePrice,
-        discountPercent: data.discountPercent,
-        unitPrice: data.unitPrice,
-        total: data.total,
-        standardPrice: data.standardPrice,
-        priceWasEdited: data.priceWasEdited,
-      },
-    ]);
+    setItems(result.data);
 
     setProductId("");
     setEnteredUnit("");
     setQuantity(1);
     setFinalUnitPrice("");
+    setAutoUnitPrice("");
   }
 
-  function handleRemoveItem(index: number) {
-    setItems((prev) => prev.filter((_, i) => i !== index));
+  async function handleRemoveItem(index: number) {
+    const remainingItems = items.filter((_, currentIndex) => currentIndex !== index);
     if (editingItemIndex === index) {
       setEditingItemIndex(null);
+    }
+    if (remainingItems.length === 0) {
+      setItems([]);
+      return;
+    }
+
+    setLoadingItem(true);
+    try {
+      const result = await repriceCart(remainingItems.map(toOrderPriceInput));
+      if (result.error || !result.data) {
+        setError(result.error ?? "Erro ao recalcular os itens.");
+        return;
+      }
+      setItems(result.data);
+    } catch {
+      goToLogin();
+    } finally {
+      setLoadingItem(false);
     }
   }
 
@@ -209,18 +292,22 @@ export function NewOrderForm({
 
     const item = items[index];
     const marginWasEdited = editingMarginPercent !== item.marginPercent;
+    const priceItems = items.map((currentItem, currentIndex) =>
+      currentIndex === index
+        ? {
+            productId: item.productId,
+            quantity: editingQuantity,
+            enteredUnit: item.enteredUnit,
+            ...(marginWasEdited
+              ? { marginPercent: editingMarginPercent }
+              : { finalUnitPrice: editingUnitPrice }),
+          }
+        : toOrderPriceInput(currentItem),
+    );
     setLoadingItem(true);
     let result;
     try {
-      result = await calculateItemPriceAction({
-        customerId,
-        productId: item.productId,
-        quantity: editingQuantity,
-        enteredUnit: item.enteredUnit,
-        ...(marginWasEdited
-          ? { marginPercent: editingMarginPercent }
-          : { finalUnitPrice: editingUnitPrice }),
-      });
+      result = await repriceCart(priceItems);
     } catch {
       goToLogin();
       return;
@@ -237,32 +324,26 @@ export function NewOrderForm({
       return;
     }
 
-    const data = result.data;
-    if (!data.stockOk) {
+    const requestedStockByProduct = result.data.reduce((totals, currentItem) => {
+      totals.set(
+        currentItem.productId,
+        (totals.get(currentItem.productId) ?? 0) + currentItem.stockQuantity,
+      );
+      return totals;
+    }, new Map<string, number>());
+    const insufficientStock = result.data.find(
+      (currentItem) =>
+        !currentItem.stockOk ||
+        (requestedStockByProduct.get(currentItem.productId) ?? 0) > currentItem.availableStock,
+    );
+    if (insufficientStock) {
       setError(
-        `Estoque insuficiente para ${data.productName} (disponível: ${data.availableStock}).`,
+        `Estoque insuficiente para ${insufficientStock.productName} (disponível: ${insufficientStock.availableStock}).`,
       );
       return;
     }
 
-    setItems((prev) =>
-      prev.map((currentItem, currentIndex) =>
-        currentIndex === index
-          ? {
-              ...currentItem,
-              quantity: data.quantity,
-              enteredUnit: data.enteredUnit,
-              marginPercent: data.marginPercent,
-              basePrice: data.basePrice,
-              discountPercent: data.discountPercent,
-              unitPrice: data.unitPrice,
-              total: data.total,
-              standardPrice: data.standardPrice,
-              priceWasEdited: data.priceWasEdited,
-            }
-          : currentItem,
-      ),
-    );
+    setItems(result.data);
     handleCancelEditing();
   }
 
@@ -299,12 +380,7 @@ export function NewOrderForm({
     try {
       result = await createOrderAction({
         customerId,
-        items: items.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity,
-          enteredUnit: item.enteredUnit,
-          finalUnitPrice: item.unitPrice,
-        })),
+        items: items.map(toOrderPriceInput),
       });
     } catch {
       try {
@@ -363,6 +439,7 @@ export function NewOrderForm({
           value={customerId}
           onChange={(e) => {
             setFinalUnitPrice("");
+            setAutoUnitPrice("");
             setCustomerId(e.target.value);
           }}
           className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
@@ -389,6 +466,7 @@ export function NewOrderForm({
               value={productId}
               onChange={(e) => {
                 setFinalUnitPrice("");
+                setAutoUnitPrice("");
                 setProductId(e.target.value);
                 const selected = products.find(
                   (product) => product.id === e.target.value,
@@ -417,6 +495,7 @@ export function NewOrderForm({
               value={quantity}
               onChange={(e) => {
                 setFinalUnitPrice("");
+                setAutoUnitPrice("");
                 setQuantity(Number(e.target.value));
               }}
               className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
@@ -432,6 +511,7 @@ export function NewOrderForm({
               value={enteredUnit}
               onChange={(e) => {
                 setFinalUnitPrice("");
+                setAutoUnitPrice("");
                 setEnteredUnit(e.target.value);
               }}
               disabled={!productId}
@@ -491,20 +571,19 @@ export function NewOrderForm({
           <table className="w-full text-sm">
             <thead className="border-b bg-gray-50 text-left text-gray-500">
               <tr>
-                <th className="px-4 py-3 font-medium">Produto</th>
                 <th className="px-4 py-3 font-medium">Qtd</th>
+                <th className="px-4 py-3 font-medium">Unidade</th>
+                <th className="px-4 py-3 font-medium">Descrição</th>
+                <th className="px-4 py-3 text-right font-medium">Valor</th>
                 {showMarginColumn && (
                   <th className="px-4 py-3 font-medium">Margem</th>
                 )}
-                <th className="px-4 py-3 font-medium">Unitário</th>
-                <th className="px-4 py-3 font-medium">Total</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
               {items.map((item, index) => (
                 <tr key={index} className="border-b last:border-0">
-                  <td className="px-4 py-3">{item.productName}</td>
                   <td className="px-4 py-3">
                     {editingItemIndex === index ? (
                       <input
@@ -518,7 +597,33 @@ export function NewOrderForm({
                         className="w-20 rounded-md border px-2 py-1"
                       />
                     ) : (
-                      `${item.quantity} ${item.enteredUnit}`
+                      item.quantity
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-gray-600">{item.enteredUnit}</td>
+                  <td className="px-4 py-3 font-medium text-gray-900">{item.productName}</td>
+                  <td className="px-4 py-3 text-right">
+                    {editingItemIndex === index ? (
+                      <input
+                        aria-label={`Preço final de ${item.productName}`}
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={editingUnitPrice}
+                        onChange={(e) =>
+                          setEditingUnitPrice(
+                            e.target.value === "" ? "" : Number(e.target.value),
+                          )
+                        }
+                        className="w-28 rounded-md border px-2 py-1 text-right"
+                      />
+                    ) : (
+                      <>
+                        <span className="block font-semibold">{formatBRL(item.total)}</span>
+                        <span className="block text-xs text-gray-500">
+                          {formatBRL(item.unitPrice)} / {item.enteredUnit}
+                        </span>
+                      </>
                     )}
                   </td>
                   {showMarginColumn && (
@@ -545,26 +650,6 @@ export function NewOrderForm({
                       )}
                     </td>
                   )}
-                  <td className="px-4 py-3">
-                    {editingItemIndex === index ? (
-                      <input
-                        aria-label={`Preço final de ${item.productName}`}
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        value={editingUnitPrice}
-                        onChange={(e) =>
-                          setEditingUnitPrice(
-                            e.target.value === "" ? "" : Number(e.target.value),
-                          )
-                        }
-                        className="w-28 rounded-md border px-2 py-1"
-                      />
-                    ) : (
-                      formatBRL(item.unitPrice)
-                    )}
-                  </td>
-                  <td className="px-4 py-3">{formatBRL(item.total)}</td>
                   <td className="px-4 py-3">
                     {editingItemIndex === index ? (
                       <div className="flex gap-2">

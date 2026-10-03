@@ -18,12 +18,14 @@ describe("dashboard do entregador", () => {
                 productName: "Queijo",
                 quantity: 1.5,
                 unit: "KG",
+                total: 30,
               },
               {
                 id: "item-2",
                 productName: "Leite",
                 quantity: 2,
                 unit: "UN",
+                total: 10,
               },
             ],
           },
@@ -33,8 +35,7 @@ describe("dashboard do entregador", () => {
 
     expect(screen.getByText("Linhas fracionadas").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText("Linhas inteiras").nextElementSibling).toHaveTextContent("1");
-    expect(screen.getByRole("row", { name: /KG.*1,5 KG/ })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /UN.*2 UN/ })).toBeInTheDocument();
-    expect(screen.getByText("1,5 KG", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Queijo").closest("li")).toHaveTextContent(/1,5.*KG.*30,00/);
+    expect(screen.getByText("Leite").closest("li")).toHaveTextContent(/2.*UN.*10,00/);
   });
 });

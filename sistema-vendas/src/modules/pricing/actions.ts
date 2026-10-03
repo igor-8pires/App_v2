@@ -35,13 +35,47 @@ type UpdateSellerProfileInput = z.infer<typeof updateSellerProfileSchema>
 const quantityDiscountSchema = z.object({
   id: z.string().optional(),
   sellerId: z.string().min(1, 'Selecione um vendedor'),
+  categoryId: z.string().nullable().optional(),
+  productId: z.string().nullable().optional(),
+  baseUnit: z.string().nullable().optional(),
+  unit: z.string().nullable().optional(),
   minQuantity: z.number().int().min(1, 'A quantidade mínima deve ser maior que zero'),
   maxQuantity: z.number().int().min(1).nullable(),
   discountPercent: z.number().gt(0).max(100, 'O desconto máximo é 100%'),
   active: z.boolean(),
-}).refine((data) => data.maxQuantity === null || data.maxQuantity >= data.minQuantity, {
-  message: 'A quantidade máxima deve ser maior ou igual à mínima',
-  path: ['maxQuantity'],
+}).superRefine((data, ctx) => {
+  if (data.maxQuantity !== null && data.maxQuantity < data.minQuantity) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'A quantidade máxima deve ser maior ou igual à mínima',
+      path: ['maxQuantity'],
+    })
+  }
+
+  if (data.categoryId && data.productId) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Selecione uma categoria ou um produto, não ambos.',
+      path: ['productId'],
+    })
+  }
+
+  const hasTarget = Boolean(data.categoryId || data.productId)
+  if (hasTarget && (!data.baseUnit || !data.unit)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Informe a unidade-base e a unidade da faixa.',
+      path: ['unit'],
+    })
+  }
+
+  if (!hasTarget && (data.baseUnit || data.unit)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Faixas gerais não devem ter unidade específica.',
+      path: ['unit'],
+    })
+  }
 })
 
 type SaveQuantityDiscountInput = z.infer<typeof quantityDiscountSchema>
@@ -160,21 +194,72 @@ export async function updateSellerProfile(data: UpdateSellerProfileInput) {
         return { success: false, errors: parsed.error.flatten().fieldErrors }
       }
 
-      const { id, sellerId, minQuantity, maxQuantity, discountPercent, active } = parsed.data
+      const {
+        id,
+        sellerId,
+        categoryId = null,
+        productId = null,
+        baseUnit = null,
+        unit = null,
+        minQuantity,
+        maxQuantity,
+        discountPercent,
+        active,
+      } = parsed.data
+
+      if (productId) {
+        const product = await prisma.product.findUnique({
+          where: { id: productId },
+          select: { unit: true, purchaseUnit: true, unitsPerPurchaseUnit: true },
+        })
+        if (!product || product.unit !== baseUnit) {
+          return { success: false, error: 'O produto não possui a unidade-base selecionada.' }
+        }
+        if (unit !== product.unit && unit !== product.purchaseUnit) {
+          return { success: false, error: 'A unidade selecionada não está configurada para o produto.' }
+        }
+        if (unit === product.purchaseUnit && (!product.unitsPerPurchaseUnit || product.unitsPerPurchaseUnit <= 0)) {
+          return { success: false, error: 'Configure um fator de conversão válido para a unidade de compra.' }
+        }
+      }
+
+      if (categoryId) {
+        const products = await prisma.product.findMany({
+          where: { categoryId, unit: baseUnit, active: true },
+          select: { unit: true, purchaseUnit: true, unitsPerPurchaseUnit: true },
+        })
+        const supportsUnit = products.some((product) =>
+          unit === product.unit ||
+          (unit === product.purchaseUnit && Boolean(product.unitsPerPurchaseUnit && product.unitsPerPurchaseUnit > 0)),
+        )
+        if (!supportsUnit) {
+          return { success: false, error: 'Nenhum produto ativo da categoria permite essa unidade e conversão.' }
+        }
+      }
 
       try {
         const result = await prisma.$transaction(async (tx) => {
-          if (active) {
-            const activeDiscounts = await tx.quantityDiscount.findMany({
-              where: {
-                sellerId,
-                active: true,
-                ...(id ? { id: { not: id } } : {}),
-              },
-              select: { minQuantity: true, maxQuantity: true },
-            })
+          const sameScope = await tx.quantityDiscount.findMany({
+            where: {
+              sellerId,
+              active: true,
+              categoryId,
+              productId,
+              baseUnit,
+              ...(id ? { id: { not: id } } : {}),
+            },
+            select: { unit: true, minQuantity: true, maxQuantity: true },
+          })
 
-            const hasOverlap = activeDiscounts.some((discount) =>
+          if (active && sameScope.some((discount) => discount.unit !== unit)) {
+            return {
+              success: false as const,
+              error: 'Todas as faixas deste escopo devem usar a mesma unidade.',
+            }
+          }
+
+          if (active) {
+            const hasOverlap = sameScope.some((discount) =>
               minQuantity <= (discount.maxQuantity ?? Number.POSITIVE_INFINITY) &&
               (maxQuantity ?? Number.POSITIVE_INFINITY) >= discount.minQuantity,
             )
@@ -190,10 +275,10 @@ export async function updateSellerProfile(data: UpdateSellerProfileInput) {
           const discount = id
             ? await tx.quantityDiscount.update({
                 where: { id },
-                data: { sellerId, minQuantity, maxQuantity, discountPercent, active },
+                data: { sellerId, categoryId, productId, baseUnit, unit, minQuantity, maxQuantity, discountPercent, active },
               })
             : await tx.quantityDiscount.create({
-                data: { sellerId, minQuantity, maxQuantity, discountPercent, active },
+                data: { sellerId, categoryId, productId, baseUnit, unit, minQuantity, maxQuantity, discountPercent, active },
               })
 
           await tx.auditLog.create({
@@ -202,7 +287,7 @@ export async function updateSellerProfile(data: UpdateSellerProfileInput) {
               action: id ? 'UPDATE_QUANTITY_DISCOUNT' : 'CREATE_QUANTITY_DISCOUNT',
               entity: 'QuantityDiscount',
               entityId: discount.id,
-              metadata: JSON.stringify({ sellerId, minQuantity, maxQuantity, discountPercent, active }),
+              metadata: JSON.stringify({ sellerId, categoryId, productId, baseUnit, unit, minQuantity, maxQuantity, discountPercent, active }),
             },
           })
 

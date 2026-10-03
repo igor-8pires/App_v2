@@ -54,6 +54,7 @@ export default function GestaoEstoquePage({
 
   // Formulário de Nova Movimentação
   const [selectedProductId, setSelectedProductId] = useState('')
+  const [enteredUnit, setEnteredUnit] = useState('')
   const [movementType, setMovementType] = useState<'IN' | 'OUT' | 'ADJUSTMENT'>('IN')
   const [quantity, setQuantity] = useState('')
   const [unitCost, setUnitCost] = useState('')
@@ -61,6 +62,7 @@ export default function GestaoEstoquePage({
 
   // Produto selecionado no formulário para mostrar estoque atual
   const selectedProductInfo = summaryList.find((p) => p.productId === selectedProductId)
+  const movementUnit = enteredUnit || selectedProductInfo?.unit || 'UN'
 
   // Executar nova movimentação
   const handleCreateMovement = (e: React.FormEvent) => {
@@ -84,7 +86,12 @@ export default function GestaoEstoquePage({
       return
     }
 
-    if (movementType === 'OUT' && qtyNumber !== undefined && selectedProductInfo && selectedProductInfo.currentStock < qtyNumber) {
+    const baseQuantity = qtyNumber === undefined
+      ? undefined
+      : Math.round(qtyNumber * (movementUnit === selectedProductInfo?.purchaseUnit
+        ? selectedProductInfo.unitsPerPurchaseUnit ?? 1
+        : 1))
+    if (movementType === 'OUT' && baseQuantity !== undefined && selectedProductInfo && selectedProductInfo.currentStock < baseQuantity) {
       setFeedback({
         type: 'error',
         message: `Estoque insuficiente! Saldo atual é de ${selectedProductInfo.currentStock} unidades.`,
@@ -96,7 +103,7 @@ export default function GestaoEstoquePage({
       const res = await createStockMovement({
         productId: selectedProductId,
         type: movementType,
-        enteredUnit: selectedProductInfo?.unit ?? 'UN',
+        enteredUnit: movementUnit,
         enteredQuantity: qtyNumber,
         unitCost: movementType === 'IN' || movementType === 'ADJUSTMENT' ? unitCostNumber : undefined,
         reason: reason.trim(),
@@ -112,6 +119,7 @@ export default function GestaoEstoquePage({
 
         // Reset campos do formulário
         setSelectedProductId('')
+        setEnteredUnit('')
         setQuantity('')
         setUnitCost('')
         setReason('')
@@ -238,33 +246,35 @@ export default function GestaoEstoquePage({
             <table className="w-full text-left text-sm text-gray-600 border-collapse">
               <thead>
                 <tr className="border-b bg-gray-50 text-gray-700 font-semibold">
+                  <th className="py-2.5 px-3 text-right">Quantidade</th>
+                  <th className="py-2.5 px-3">Unidade</th>
+                  <th className="py-2.5 px-3">Descrição</th>
+                  <th className="py-2.5 px-3 text-right">Valor em Estoque</th>
                   <th className="py-2.5 px-3">SKU</th>
-                  <th className="py-2.5 px-3">Produto</th>
                   <th className="py-2.5 px-3">Categoria</th>
                   <th className="py-2.5 px-3 text-right">Custo Unitário</th>
-                  <th className="py-2.5 px-3 text-center">Saldo Atual</th>
-                  <th className="py-2.5 px-3 text-right">Valor em Estoque</th>
                   <th className="py-2.5 px-3 text-center">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredSummary.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-6 text-center text-gray-400">
+                    <td colSpan={8} className="py-6 text-center text-gray-400">
                       Nenhum produto encontrado.
                     </td>
                   </tr>
                 ) : (
                   filteredSummary.map((item) => (
                     <tr key={item.id} className="border-b hover:bg-gray-50">
-                      <td className="py-2.5 px-3 font-mono text-xs text-gray-500">{item.sku}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-gray-900 tabular-nums">{item.currentStock}</td>
+                      <td className="py-2.5 px-3 text-gray-600">{item.unit}</td>
                       <td className="py-2.5 px-3 font-medium text-gray-900">{item.productName}</td>
-                      <td className="py-2.5 px-3 text-gray-500">{item.categoryName}</td>
-                      <td className="py-2.5 px-3 text-right">R$ {item.costPrice.toFixed(2)}</td>
-                      <td className="py-2.5 px-3 text-center font-bold text-gray-900">{item.currentStock}</td>
                       <td className="py-2.5 px-3 text-right font-medium text-gray-700">
                         R$ {item.totalStockValue.toFixed(2)}
                       </td>
+                      <td className="py-2.5 px-3 font-mono text-xs text-gray-500">{item.sku}</td>
+                      <td className="py-2.5 px-3 text-gray-500">{item.categoryName}</td>
+                      <td className="py-2.5 px-3 text-right">R$ {item.costPrice.toFixed(2)}</td>
                       <td className="py-2.5 px-3 text-center">
                         {item.status === 'IN_STOCK' && (
                           <span className="inline-block px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-800 font-medium">
@@ -345,7 +355,10 @@ export default function GestaoEstoquePage({
               <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">Produto</label>
               <select
                 value={selectedProductId}
-                onChange={(e) => setSelectedProductId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedProductId(e.target.value)
+                  setEnteredUnit('')
+                }}
                 required
                 className="w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
               >
@@ -369,8 +382,36 @@ export default function GestaoEstoquePage({
               </div>
             )}
 
+            {selectedProductInfo && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                  Unidade da quantidade
+                </label>
+                <select
+                  aria-label="Unidade da quantidade"
+                  value={movementUnit}
+                  onChange={(e) => setEnteredUnit(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                >
+                  <option value={selectedProductInfo.unit}>
+                    {selectedProductInfo.unit} (unidade base)
+                  </option>
+                  {selectedProductInfo.purchaseUnit &&
+                    selectedProductInfo.purchaseUnit !== selectedProductInfo.unit &&
+                    selectedProductInfo.unitsPerPurchaseUnit &&
+                    selectedProductInfo.unitsPerPurchaseUnit > 0 && (
+                      <option value={selectedProductInfo.purchaseUnit}>
+                        {selectedProductInfo.purchaseUnit} ({selectedProductInfo.unitsPerPurchaseUnit} {selectedProductInfo.unit})
+                      </option>
+                    )}
+                </select>
+              </div>
+            )}
+
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">Quantidade</label>
+              <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                Quantidade ({movementUnit})
+              </label>
               <input
                 type="number"
                 min={movementType === 'ADJUSTMENT' ? undefined : '1'}
@@ -441,10 +482,12 @@ export default function GestaoEstoquePage({
             <table className="w-full text-left text-sm text-gray-600 border-collapse">
               <thead>
                 <tr className="border-b bg-gray-50 text-gray-700 font-semibold">
+                  <th className="py-2.5 px-3 text-right">Quantidade</th>
+                  <th className="py-2.5 px-3">Unidade</th>
+                  <th className="py-2.5 px-3">Descrição</th>
+                  <th className="py-2.5 px-3 text-right">Valor</th>
                   <th className="py-2.5 px-3">Data/Hora</th>
-                  <th className="py-2.5 px-3">Produto</th>
                   <th className="py-2.5 px-3 text-center">Tipo</th>
-                  <th className="py-2.5 px-3 text-center">Quantidade</th>
                   <th className="py-2.5 px-3">Motivo / Vínculo</th>
                   <th className="py-2.5 px-3">Usuário Responsável</th>
                 </tr>
@@ -452,18 +495,31 @@ export default function GestaoEstoquePage({
               <tbody>
                 {movementsList.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-6 text-center text-gray-400">
+                    <td colSpan={8} className="py-6 text-center text-gray-400">
                       Nenhuma movimentação registrada no histórico.
                     </td>
                   </tr>
                 ) : (
                   movementsList.map((m) => (
                     <tr key={m.id} className="border-b hover:bg-gray-50">
-                      <td className="py-2.5 px-3 text-xs text-gray-500">
-                        {new Date(m.createdAt).toLocaleString('pt-BR')}
+                      <td className="py-2.5 px-3 text-right font-bold text-gray-900 tabular-nums">
+                        {(() => {
+                          const quantity = m.enteredQuantity ?? m.quantity
+                          const signedQuantity = m.type === 'OUT' ? -Math.abs(quantity) : quantity
+                          return signedQuantity > 0 ? `+${signedQuantity}` : signedQuantity
+                        })()}
                       </td>
+                      <td className="py-2.5 px-3 text-gray-600">{m.enteredUnit ?? m.unit}</td>
                       <td className="py-2.5 px-3 font-medium text-gray-900">
                         {m.productName} <span className="text-xs text-gray-400">({m.sku})</span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums">
+                        {m.unitCost === null
+                          ? '—'
+                          : `R$ ${(Math.abs(m.quantity) * m.unitCost).toFixed(2)}`}
+                      </td>
+                      <td className="py-2.5 px-3 text-xs text-gray-500">
+                        {new Date(m.createdAt).toLocaleString('pt-BR')}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         {m.type === 'IN' && (
@@ -481,12 +537,6 @@ export default function GestaoEstoquePage({
                             AJUSTE
                           </span>
                         )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-gray-900">
-                        {(() => {
-                          const effectiveQuantity = m.type === 'OUT' ? -Math.abs(m.quantity) : m.quantity
-                          return effectiveQuantity > 0 ? `+${effectiveQuantity}` : effectiveQuantity
-                        })()}
                       </td>
                       <td className="py-2.5 px-3 text-xs text-gray-600">
                         {m.reason}

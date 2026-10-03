@@ -50,7 +50,14 @@ describe("relacao de itens do entregador", () => {
 
     expect(screen.getByText("Linhas inteiras").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText("Linhas fracionadas").nextElementSibling).toHaveTextContent("1");
-    expect(screen.getByRole("row", { name: /Queijo KG.*1,5 KG/ })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /Queijo UN.*3 UN/ })).toBeInTheDocument();
+    const rows = screen.getAllByRole("row");
+    expect(rows[1]).toHaveTextContent(/1,5/);
+    expect(rows[1]).toHaveTextContent("KG");
+    expect(rows[1]).toHaveTextContent("Queijo");
+    expect(rows[1]).toHaveTextContent(/30,00/);
+    expect(rows[2]).toHaveTextContent(/^3/);
+    expect(rows[2]).toHaveTextContent("UN");
+    expect(rows[2]).toHaveTextContent("Queijo");
+    expect(rows[2]).toHaveTextContent(/15,00/);
   });
 });

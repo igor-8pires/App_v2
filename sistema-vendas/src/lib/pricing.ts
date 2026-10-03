@@ -49,6 +49,112 @@ export async function getQuantityDiscountPercent(
   return discount?.discountPercent ?? 0;
 }
 
+export type QuantityDiscountRule = {
+  categoryId: string | null;
+  productId: string | null;
+  baseUnit: string | null;
+  unit: string | null;
+  minQuantity: number;
+  maxQuantity: number | null;
+  discountPercent: number;
+};
+
+export type QuantityDiscountOrderItem = {
+  productId: string;
+  categoryId: string;
+  baseUnit: string;
+  purchaseUnit: string | null;
+  unitsPerPurchaseUnit: number | null;
+  baseQuantity: number;
+};
+
+function quantityInUnit(item: QuantityDiscountOrderItem, unit: string) {
+  if (unit === item.baseUnit) return item.baseQuantity;
+  if (
+    unit === item.purchaseUnit &&
+    item.unitsPerPurchaseUnit !== null &&
+    item.unitsPerPurchaseUnit > 0
+  ) {
+    return item.baseQuantity / item.unitsPerPurchaseUnit;
+  }
+  return null;
+}
+
+function matchingRule(
+  rules: QuantityDiscountRule[],
+  quantityForRule: (rule: QuantityDiscountRule) => number | null,
+) {
+  return rules
+    .map((rule) => ({ rule, quantity: quantityForRule(rule) }))
+    .filter(
+      ({ rule, quantity }) =>
+        quantity !== null &&
+        rule.minQuantity <= quantity &&
+        (rule.maxQuantity === null || quantity <= rule.maxQuantity),
+    )
+    .sort((left, right) => right.rule.minQuantity - left.rule.minQuantity)[0]
+    ?.rule;
+}
+
+export function resolveQuantityDiscountPercents(
+  rules: QuantityDiscountRule[],
+  items: QuantityDiscountOrderItem[],
+): number[] {
+  return items.map((item) => {
+    const productRule = matchingRule(
+      rules.filter(
+        (rule) =>
+          rule.productId === item.productId &&
+          rule.categoryId === null &&
+          rule.baseUnit === item.baseUnit,
+      ),
+      (rule) =>
+        items
+          .filter((candidate) => candidate.productId === item.productId)
+          .reduce((total, candidate) => {
+            const quantity = quantityInUnit(candidate, rule.unit ?? "");
+            return total + (quantity ?? 0);
+          }, 0),
+    );
+    if (productRule) return productRule.discountPercent;
+
+    const categoryRule = matchingRule(
+      rules.filter(
+        (rule) =>
+          rule.categoryId === item.categoryId &&
+          rule.productId === null &&
+          rule.baseUnit === item.baseUnit,
+      ),
+      (rule) => {
+        if (quantityInUnit(item, rule.unit ?? "") === null) return null;
+        return items
+          .filter(
+            (candidate) =>
+              candidate.categoryId === item.categoryId &&
+              candidate.baseUnit === item.baseUnit,
+          )
+          .reduce((total, candidate) => {
+            const quantity = quantityInUnit(candidate, rule.unit ?? "");
+            return total + (quantity ?? 0);
+          }, 0);
+      },
+    );
+    if (categoryRule) return categoryRule.discountPercent;
+
+    const globalRule = matchingRule(
+      rules.filter(
+        (rule) =>
+          rule.categoryId === null &&
+          rule.productId === null &&
+          rule.unit === null &&
+          rule.baseUnit === null,
+      ),
+      () => item.baseQuantity,
+    );
+    return globalRule?.discountPercent ?? 0;
+  });
+}
+
 /**
  * spec.md §18 — o vendedor só pode alterar a margem se
  * allowOrderMarginChange = true, e sempre dentro de min/max.
@@ -117,6 +223,7 @@ export async function calculateItemPrice({
   customerId,
   productId,
   quantity,
+  quantityDiscountPercent,
   requestedMarginPercent,
   requestedUnitPrice,
 }: {
@@ -124,6 +231,7 @@ export async function calculateItemPrice({
   customerId: string;
   productId: string;
   quantity: number;
+  quantityDiscountPercent?: number;
   requestedMarginPercent?: number | null;
   requestedUnitPrice?: number | null;
 }) {
@@ -160,7 +268,8 @@ export async function calculateItemPrice({
     );
   }
 
-  const discountPercent = await getQuantityDiscountPercent(sellerId, quantity);
+  const discountPercent =
+    quantityDiscountPercent ?? (await getQuantityDiscountPercent(sellerId, quantity));
   const standardPrice = calculateFinalPrice({
     basePrice: basePriceRecord.price,
     marginPercent: sellerProfile.defaultMarginPercent,

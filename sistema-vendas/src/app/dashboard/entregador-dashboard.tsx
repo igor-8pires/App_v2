@@ -12,6 +12,7 @@ type DashboardDelivery = {
     productName: string;
     quantity: number;
     unit: string;
+    total: number;
   }[];
 };
 
@@ -40,6 +41,10 @@ const shortcuts = [
 
 function formatQuantity(value: number) {
   return value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+}
+
+function formatBRL(value: number) {
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
 function formatOrderId(orderId: string) {
@@ -221,10 +226,14 @@ export function EntregadorDashboard({
                   </p>
                   <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
                     {delivery.items.map((item) => (
-                      <li key={item.id} className="flex items-baseline justify-between gap-4 py-2 text-sm">
+                      <li key={item.id} className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-baseline gap-3 py-2 text-sm">
+                        <span className="font-semibold tabular-nums text-slate-950">
+                          {formatQuantity(item.quantity)}
+                        </span>
+                        <span className="text-slate-500">{item.unit}</span>
                         <span className="text-slate-700">{item.productName}</span>
-                        <span className="shrink-0 font-semibold tabular-nums text-slate-950">
-                          {formatQuantity(item.quantity)} {item.unit}
+                        <span className="text-right font-medium tabular-nums text-slate-950">
+                          {formatBRL(item.total)}
                         </span>
                       </li>
                     ))}

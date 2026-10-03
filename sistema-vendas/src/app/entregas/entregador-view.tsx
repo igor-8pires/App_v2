@@ -156,11 +156,21 @@ export async function EntregadorView({
               </p>
               <div className="mt-3 border-t pt-3 text-sm text-gray-600">
                 <p className="font-medium text-gray-800">Itens do pedido</p>
-                {delivery.order.items.map((item) => (
-                  <p key={item.id}>
-                    {item.quantity}x {item.product.name} - {formatBRL(item.total)}
-                  </p>
-                ))}
+                {delivery.order.items.map((item) => {
+                  const quantity = item.enteredQuantity ?? item.quantity;
+                  const unit = item.enteredUnit ?? item.product.unit;
+                  return (
+                    <div
+                      key={item.id}
+                      className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-baseline gap-2 py-1"
+                    >
+                      <span className="font-semibold tabular-nums">{formatQuantity(quantity)}</span>
+                      <span className="text-gray-500">{unit}</span>
+                      <span>{item.product.name}</span>
+                      <span className="text-right font-medium tabular-nums">{formatBRL(item.total)}</span>
+                    </div>
+                  );
+                })}
                 <p className="mt-1 font-medium text-gray-800">
                   Total: {formatBRL(delivery.order.total)}
                 </p>
@@ -291,36 +301,28 @@ export async function EntregadorView({
                 <table className="w-full min-w-[760px] text-sm">
                   <thead className="border-b border-slate-200 text-left text-slate-500">
                     <tr>
-                      <th className="py-3 pr-4 font-medium">Produto</th>
+                      <th className="py-3 pr-4 text-right font-medium">Quantidade</th>
                       <th className="px-4 py-3 font-medium">Unidade</th>
-                      <th className="px-4 py-3 text-right font-medium">Inteiros</th>
-                      <th className="px-4 py-3 text-right font-medium">Fracionados</th>
-                      <th className="px-4 py-3 text-right font-medium">Total</th>
+                      <th className="px-4 py-3 font-medium">Descrição</th>
                       <th className="py-3 pl-4 text-right font-medium">Valor</th>
                     </tr>
                   </thead>
                   <tbody>
                     {relationItems.map((item) => (
                       <tr key={`${item.productId}:${item.unit}`} className="border-b border-slate-100 last:border-0">
-                        <th scope="row" className="py-3 pr-4 text-left font-medium text-slate-900">
+                        <td className="py-3 pr-4 text-right tabular-nums">
+                          <span className="font-semibold">
+                            {formatQuantity(item.wholeQuantity + item.fractionalQuantity)}
+                          </span>
+                          <span className="block text-xs text-slate-500">
+                            Inteiros: {formatQuantity(item.wholeQuantity)} ({item.wholeLines})
+                            {' · '}Fracionados: {formatQuantity(item.fractionalQuantity)} ({item.fractionalLines})
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{item.unit}</td>
+                        <th scope="row" className="px-4 py-3 text-left font-medium text-slate-900">
                           {item.productName}
                         </th>
-                        <td className="px-4 py-3 text-slate-600">{item.unit}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {formatQuantity(item.wholeQuantity)}
-                          <span className="ml-1 text-xs text-slate-500">
-                            ({item.wholeLines})
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {formatQuantity(item.fractionalQuantity)}
-                          <span className="ml-1 text-xs text-slate-500">
-                            ({item.fractionalLines})
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                          {formatQuantity(item.wholeQuantity + item.fractionalQuantity)} {item.unit}
-                        </td>
                         <td className="py-3 pl-4 text-right font-medium">
                           {formatBRL(item.total)}
                         </td>

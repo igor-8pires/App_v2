@@ -105,6 +105,7 @@ model Category {
   updatedAt   DateTime @updatedAt            //Data de atualização
 
   products Product[]                        // Produtos pertencentes a esta categoria
+  quantityDiscounts QuantityDiscount[]
 }
 
 model Product {
@@ -129,6 +130,7 @@ model Product {
   basePrices     BasePrice[]                                                       // Preços base do produto por localização
   orderItems     OrderItem[]                                                       // Itens de pedido que incluem este produto
   stockMovements StockMovement[]                                                   // Movimentos de estoque relacionados a este produto 
+  quantityDiscounts QuantityDiscount[]
 
   @@index([categoryId])                                                            // Índice para consultas por categoria do produto 
 }
@@ -207,6 +209,10 @@ model SellerProfile {
 model QuantityDiscount {
   id              String   @id @default(cuid())
   sellerId        String
+  categoryId      String?
+  productId       String?
+  baseUnit        String?
+  unit            String?
   minQuantity     Int
   maxQuantity     Int?
   discountPercent Float
@@ -215,8 +221,11 @@ model QuantityDiscount {
   updatedAt       DateTime @updatedAt
 
   seller User @relation(fields: [sellerId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  @@index([sellerId])
+  @@index([sellerId, categoryId, baseUnit, unit])
+  @@index([sellerId, productId])
 }
 
 // ----------------------------------------------------------------------------

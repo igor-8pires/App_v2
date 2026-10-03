@@ -2,17 +2,20 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRouter } from "next/navigation";
 import {
   calculateItemPriceAction,
+  calculateOrderItemsPriceAction,
   createOrderAction,
 } from "@/app/pedidos/novo/actions";
 import { NewOrderForm } from "@/app/pedidos/novo/new-order-form";
 
 jest.mock("@/app/pedidos/novo/actions", () => ({
   calculateItemPriceAction: jest.fn(),
+  calculateOrderItemsPriceAction: jest.fn(),
   createOrderAction: jest.fn(),
 }));
 jest.mock("next/navigation", () => ({ useRouter: jest.fn() }));
 
 const mockedCalculateItemPriceAction = jest.mocked(calculateItemPriceAction);
+const mockedCalculateOrderItemsPriceAction = jest.mocked(calculateOrderItemsPriceAction);
 const mockedCreateOrderAction = jest.mocked(createOrderAction);
 const mockedUseRouter = jest.mocked(useRouter);
 
@@ -41,6 +44,9 @@ describe("formulario de novo pedido", () => {
     mockedCalculateItemPriceAction.mockRejectedValue(
       new Error("An unexpected response was received from the server."),
     );
+    mockedCalculateOrderItemsPriceAction.mockRejectedValue(
+      new Error("An unexpected response was received from the server."),
+    );
     render(<NewOrderForm {...formProps} />);
 
     fireEvent.change(screen.getByLabelText("Cliente"), {
@@ -63,6 +69,9 @@ describe("formulario de novo pedido", () => {
 
   it("volta ao login quando a action informa que a sessao expirou", async () => {
     mockedCalculateItemPriceAction.mockResolvedValue({
+      error: "Não autorizado.",
+    });
+    mockedCalculateOrderItemsPriceAction.mockResolvedValue({
       error: "Não autorizado.",
     });
     render(<NewOrderForm {...formProps} />);

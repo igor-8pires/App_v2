@@ -12,6 +12,11 @@ export interface ProductOption {
   name: string
   sku: number
   costPrice: number
+  categoryId: string
+  categoryName: string
+  unit: string
+  purchaseUnit: string | null
+  unitsPerPurchaseUnit: number | null
 }
 
 export interface BasePriceDetail {
@@ -38,6 +43,12 @@ export interface QuantityDiscountDetail {
   id: string
   sellerId: string
   sellerName: string
+  categoryId: string | null
+  categoryName: string | null
+  productId: string | null
+  productName: string | null
+  baseUnit: string | null
+  unit: string | null
   minQuantity: number
   maxQuantity: number | null
   discountPercent: number
@@ -68,15 +79,25 @@ export async function getProducts(): Promise<ProductOption[]> {
       name: true,
       sku: true,
       costPrice: true,
+      categoryId: true,
+      unit: true,
+      purchaseUnit: true,
+      unitsPerPurchaseUnit: true,
+      category: { select: { name: true } },
     },
     orderBy: { name: 'asc' },
   })
   return products.map((p) => ({
-  id: p.id,
-  name: p.name,
-  sku: Number(p.sku),
-  costPrice: Number(p.costPrice),
-}))
+    id: p.id,
+    name: p.name,
+    sku: Number(p.sku),
+    costPrice: Number(p.costPrice),
+    categoryId: p.categoryId,
+    categoryName: p.category.name,
+    unit: p.unit,
+    purchaseUnit: p.purchaseUnit,
+    unitsPerPurchaseUnit: p.unitsPerPurchaseUnit,
+  }))
 
 }
 
@@ -135,7 +156,11 @@ export async function getSellersWithProfiles(): Promise<SellerProfileDetail[]> {
 
 export async function getQuantityDiscounts(): Promise<QuantityDiscountDetail[]> {
   const discounts = await prisma.quantityDiscount.findMany({
-    include: { seller: { select: { name: true } } },
+    include: {
+      seller: { select: { name: true } },
+      category: { select: { name: true } },
+      product: { select: { name: true } },
+    },
     orderBy: [{ seller: { name: 'asc' } }, { minQuantity: 'asc' }],
   })
 
@@ -143,6 +168,12 @@ export async function getQuantityDiscounts(): Promise<QuantityDiscountDetail[]> 
     id: discount.id,
     sellerId: discount.sellerId,
     sellerName: discount.seller.name,
+    categoryId: discount.categoryId,
+    categoryName: discount.category?.name ?? null,
+    productId: discount.productId,
+    productName: discount.product?.name ?? null,
+    baseUnit: discount.baseUnit,
+    unit: discount.unit,
     minQuantity: discount.minQuantity,
     maxQuantity: discount.maxQuantity,
     discountPercent: Number(discount.discountPercent),
