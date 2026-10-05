@@ -1,26 +1,30 @@
-const CACHE_NAME = 'sistema-vendas-v1';
-const STATIC_ASSETS = [
-  '/',
+const CACHE_PREFIX = 'sistema-vendas-static-';
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const PRECACHE_URLS = [
   '/manifest.json',
-  '/favicon.ico',
+  '/offline.html',
+  '/offline-page.js',
+  '/file.svg',
+  '/globe.svg',
+  '/next.svg',
+  '/vercel.svg',
+  '/window.svg',
 ];
 
-// Instalação do Service Worker - Pré-cache de assets estáticos
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
+      return cache.addAll(PRECACHE_URLS);
     }).then(() => self.skipWaiting())
   );
 });
 
-// Ativação - Limpeza de caches antigos
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
+          if ((cache.startsWith(CACHE_PREFIX) && cache !== CACHE_NAME) || cache === 'sistema-vendas-v1') {
             return caches.delete(cache);
           }
         })
@@ -29,34 +33,41 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Interceptação de requisições de rede (Network First com Fallback para Cache)
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
+  const requestUrl = new URL(event.request.url);
+
+  if (event.request.method !== 'GET' || requestUrl.origin !== self.location.origin) {
     return;
   }
 
-  event.respondWith(
-    fetch(event.request)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const responseClone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseClone);
-          });
+  const isStaticAsset =
+    requestUrl.pathname.startsWith('/_next/static/') ||
+    PRECACHE_URLS.includes(requestUrl.pathname);
+
+  if (isStaticAsset) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cachedResponse = await cache.match(event.request);
+        if (cachedResponse) return cachedResponse;
+
+        const networkResponse = await fetch(event.request);
+        if (networkResponse.ok && networkResponse.type === 'basic') {
+          await cache.put(event.request, networkResponse.clone());
         }
         return networkResponse;
-      })
-      .catch(async () => {
-        const cachedResponse = await caches.match(event.request);
-        if (cachedResponse) {
-          return cachedResponse;
-        }
+      }),
+    );
+    return;
+  }
 
-        if (event.request.mode === 'navigate') {
-          return caches.match('/') || new Response('Você está offline. Conecte-se para sincronizar.', {
-            headers: { 'Content-Type': 'text/html; charset=utf-8' }
-          });
-        }
-      })
-  );
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(async () => {
+        const offlinePage = await caches.match('/offline.html');
+        return offlinePage || new Response('Sem conexão. Abra o aplicativo online para salvar os dados offline.', {
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }),
+    );
+  }
 });

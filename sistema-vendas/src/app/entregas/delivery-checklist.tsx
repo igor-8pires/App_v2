@@ -12,6 +12,7 @@ type ChecklistDelivery = {
   orderId: string;
   customerName: string;
   address: string | null;
+  notes: string | null;
   occurrences: { id: string; description: string | null; createdAt: Date }[];
   items: {
     id: string;
@@ -147,6 +148,17 @@ export function DeliveryChecklist({ deliveries }: { deliveries: ChecklistDeliver
           Marque cada item conferido ou registre uma falta/ocorrência.
         </p>
       </div>
+
+      {deliveries.some((delivery) => delivery.notes) && (
+        <div className="space-y-2">
+          {deliveries.filter((delivery) => delivery.notes).map((delivery) => (
+            <div key={delivery.id} className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+              <p className="font-semibold">{delivery.customerName} — instruções de entrega</p>
+              <p className="mt-1 whitespace-pre-wrap">{delivery.notes}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {items.length === 0 ? (
         <p className="border-y border-slate-200 py-4 text-sm text-slate-500">

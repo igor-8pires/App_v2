@@ -4,6 +4,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toggleProductActiveAction } from "./actions";
+import { OfflineSnapshotWriter } from "@/components/offline-session";
 
 export default async function ProdutosPage({
   searchParams,
@@ -17,22 +18,35 @@ export default async function ProdutosPage({
   const isAdmin = session.user.role === "ADMIN";
   const { q } = await searchParams;
 
-  const numericSku = Number(q);
   const products = await prisma.product.findMany({
-    where: q
-      ? {
-          OR: [
-            { name: { contains: q } },
-            ...(Number.isInteger(numericSku) ? [{ sku: numericSku }] : []),
-          ],
-        }
-      : {},
     include: { category: true },
     orderBy: { name: "asc" },
   });
+  const numericSku = Number(q);
+  const visibleProducts = q
+    ? products.filter(
+        (product) =>
+          product.name.toLocaleLowerCase().includes(q.toLocaleLowerCase()) ||
+          (Number.isInteger(numericSku) && product.sku === numericSku),
+      )
+    : products;
 
   return (
     <main className="p-8">
+      <OfflineSnapshotWriter
+        userId={session.user.id}
+        role={session.user.role}
+        route="/produtos"
+        data={products.map((product) => ({
+          id: product.id,
+          name: product.name,
+          sku: product.sku,
+          categoryName: product.category.name,
+          costPrice: Number(product.costPrice),
+          active: product.active,
+          unit: product.unit,
+        }))}
+      />
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Produtos</h1>
         {isAdmin && (
@@ -68,14 +82,14 @@ export default async function ProdutosPage({
             </tr>
           </thead>
           <tbody>
-            {products.length === 0 && (
+            {visibleProducts.length === 0 && (
               <tr>
                 <td colSpan={isAdmin ? 6 : 5} className="px-4 py-8 text-center text-gray-400">
                   Nenhum produto encontrado.
                 </td>
               </tr>
             )}
-            {products.map((product) => (
+            {visibleProducts.map((product) => (
               <tr key={product.id} className="border-b last:border-0 hover:bg-gray-50">
                 <td className="px-4 py-3">
                   <p>{product.name}</p>

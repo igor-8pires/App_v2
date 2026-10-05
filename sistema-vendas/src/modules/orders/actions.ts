@@ -78,6 +78,7 @@ export async function createOrderAction(data: CreateOrderInput) {
       })
 
       const marginPercent = sellerProfile ? Number(sellerProfile.defaultMarginPercent) : 0
+      const defaultMarginPercent = marginPercent
 
       let calculatedOrderTotal = 0
       const processedItems = []
@@ -129,15 +130,27 @@ export async function createOrderAction(data: CreateOrderInput) {
         })
       }
 
+      const subtotal = processedItems.reduce(
+        (sum, item) =>
+          sum +
+          item.basePrice *
+            (1 + defaultMarginPercent / 100) *
+            (1 - item.quantityDiscountPercent / 100) *
+            item.quantity,
+        0,
+      )
+      const discount = Math.max(subtotal - calculatedOrderTotal, 0)
+
       // 3. Criar registro do Pedido
       const order = await tx.order.create({
         data: {
-          sellerId: session.user.id,
-          locationId,
-          customerName,
+          seller: { connect: { id: session.user.id } },
+          customer: { connect: { id: customerName } },
           status: 'CONFIRMED',
-          paymentMethod,
+          defaultMarginPercent,
           appliedMarginPercent: marginPercent,
+          subtotal,
+          discount,
           total: calculatedOrderTotal,
           notes: notes || null,
           items: {
@@ -219,6 +232,7 @@ export async function syncOfflineOrderAction(draft: {
       })
 
       const marginPercent = draft.appliedMarginPercent ?? (sellerProfile ? Number(sellerProfile.defaultMarginPercent) : 0)
+      const defaultMarginPercent = sellerProfile ? Number(sellerProfile.defaultMarginPercent) : 0
 
       if (sellerProfile) {
         const minMargin = Number(sellerProfile.minMarginPercent)
@@ -271,15 +285,27 @@ export async function syncOfflineOrderAction(draft: {
         })
       }
 
+      const subtotal = processedItems.reduce(
+        (sum, item) =>
+          sum +
+          item.basePrice *
+            (1 + defaultMarginPercent / 100) *
+            (1 - item.quantityDiscountPercent / 100) *
+            item.quantity,
+        0,
+      )
+      const discount = Math.max(subtotal - orderTotal, 0)
+
       // 3. Gravar Pedido Oficial no Banco (Turso)
       const order = await tx.order.create({
         data: {
-          sellerId: session.user.id,
-          locationId: draft.locationId,
-          customerName: draft.customerName,
+          seller: { connect: { id: session.user.id } },
+          customer: { connect: { id: draft.customerName } },
           status: 'CONFIRMED',
-          paymentMethod: draft.paymentMethod || 'CASH',
+          defaultMarginPercent,
           appliedMarginPercent: marginPercent,
+          subtotal,
+          discount,
           total: orderTotal,
           notes: draft.notes ? `[OFFLINE SYNC] ${draft.notes}` : '[OFFLINE SYNC]',
           items: {

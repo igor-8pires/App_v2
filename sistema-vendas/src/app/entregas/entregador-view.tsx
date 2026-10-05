@@ -3,6 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { assignDeliveryAction, updateDeliveryStatusAction } from "./actions";
 import { DeliveryChecklist } from "./delivery-checklist";
+import { OfflineSnapshotWriter } from "@/components/offline-session";
 
 const statusLabels: Record<string, string> = {
   ASSIGNED: "Atribuída",
@@ -72,6 +73,28 @@ export async function EntregadorView({
 
   return (
     <main className="space-y-8 p-8">
+      {view === "mine" && (
+        <OfflineSnapshotWriter
+          userId={entregadorId}
+          role="ENTREGADOR"
+          route="/entregas/minhas"
+          data={deliveries.map((delivery) => ({
+            id: delivery.id,
+            orderId: delivery.order.id,
+            status: delivery.status,
+            customerName: delivery.order.customer.name,
+            address: delivery.order.customer.address,
+            phone: delivery.order.customer.phone,
+            notes: delivery.order.notes,
+            total: delivery.order.total,
+            items: delivery.order.items.map((item) => ({
+              productName: item.product.name,
+              quantity: item.enteredQuantity ?? item.quantity,
+              unit: item.enteredUnit ?? item.product.unit,
+            })),
+          }))}
+        />
+      )}
       <div>
         <h1 className="text-2xl font-semibold">
           {view === "mine"
@@ -116,6 +139,12 @@ export async function EntregadorView({
               <p className="text-sm text-gray-500">
                 {delivery.order.customer.address ?? "Endereço não informado"}
               </p>
+              {delivery.order.notes && (
+                <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p className="font-semibold">Observações para entrega</p>
+                  <p className="mt-1 whitespace-pre-wrap">{delivery.order.notes}</p>
+                </div>
+              )}
               <Link
                 href={`/pedidos/${delivery.order.id}`}
                 className="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline"
@@ -262,6 +291,7 @@ export async function EntregadorView({
             orderId: delivery.order.id,
             customerName: delivery.order.customer.name,
             address: delivery.order.customer.address,
+            notes: delivery.order.notes,
             occurrences: delivery.occurrences,
             items: delivery.order.items.map((item) => ({
               id: item.id,

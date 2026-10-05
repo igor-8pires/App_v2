@@ -1,39 +1,48 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import { syncPendingOrders, registerAutoSyncListener } from '@/lib/offline-sync'
-import { db } from '@/lib/dexie-db'
+import React, { useState, useEffect, useSyncExternalStore } from 'react'
+import {
+  countPendingOrdersForOfflineUser,
+  syncPendingOrders,
+  registerAutoSyncListener,
+} from '@/lib/offline-sync'
+
+const subscribeToOnlineStatus = (callback: () => void) => {
+  window.addEventListener('online', callback)
+  window.addEventListener('offline', callback)
+
+  return () => {
+    window.removeEventListener('online', callback)
+    window.removeEventListener('offline', callback)
+  }
+}
+
+const getOnlineStatus = () => navigator.onLine
+const getServerOnlineStatus = () => true
 
 export function SyncStatusBar() {
-  const [isOnline, setIsOnline] = useState<boolean>(true)
+  const isOnline = useSyncExternalStore(
+    subscribeToOnlineStatus,
+    getOnlineStatus,
+    getServerOnlineStatus,
+  )
   const [pendingCount, setPendingCount] = useState<number>(0)
   const [isSyncing, setIsSyncing] = useState<boolean>(false)
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
 
   useEffect(() => {
-    setIsOnline(navigator.onLine)
-
-    const updateOnlineStatus = () => {
-      const online = navigator.onLine
-      setIsOnline(online)
-      if (online) {
-        handleManualSync()
-      }
-    }
-
-    window.addEventListener('online', updateOnlineStatus)
-    window.addEventListener('offline', updateOnlineStatus)
-
     const checkPendingOrders = async () => {
       try {
-        const count = await db.draftOrders.where('syncStatus').equals('PENDING_SYNC').count()
+        const count = await countPendingOrdersForOfflineUser()
         setPendingCount(count)
       } catch (err) {
         console.error('Erro ao verificar rascunhos pendentes:', err)
       }
     }
 
-    checkPendingOrders()
+    const initialCheck = window.setTimeout(() => {
+      void checkPendingOrders()
+    }, 0)
     const interval = setInterval(checkPendingOrders, 3000)
 
     const unregisterSync = registerAutoSyncListener(() => {
@@ -41,8 +50,7 @@ export function SyncStatusBar() {
     })
 
     return () => {
-      window.removeEventListener('online', updateOnlineStatus)
-      window.removeEventListener('offline', updateOnlineStatus)
+      window.clearTimeout(initialCheck)
       clearInterval(interval)
       if (unregisterSync) unregisterSync()
     }
@@ -55,21 +63,21 @@ export function SyncStatusBar() {
 
     try {
       const results = await syncPendingOrders()
-      const successCount = results.filter((r) => r.success).length
-      const errorCount = results.filter((r) => !r.success).length
+      const successCount = results.synced
+      const errorCount = results.failed
 
-      if (results.length > 0) {
+      if (results.total > 0) {
         setSyncMessage(`Sincronização concluída: ${successCount} salvos, ${errorCount} com erro.`)
       } else {
         setSyncMessage('Nenhum pedido pendente de sincronização.')
       }
 
       setTimeout(() => setSyncMessage(null), 4000)
-    } catch (error) {
+    } catch {
       setSyncMessage('Erro durante a sincronização.')
     } finally {
       setIsSyncing(false)
-      const count = await db.draftOrders.where('syncStatus').equals('PENDING_SYNC').count()
+      const count = await countPendingOrdersForOfflineUser()
       setPendingCount(count)
     }
   }

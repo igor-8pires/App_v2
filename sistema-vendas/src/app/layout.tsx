@@ -6,6 +6,9 @@ import { AuthProvider } from "./providers";
 import { auth } from "@/lib/auth";
 import Link from "next/link";
 import { LogoutButton } from "@/components/ui/logout-button";
+import { OfflineUserSession } from "@/components/offline-session";
+import { OfflineSnapshotSync } from "@/components/offline-snapshot-sync";
+import { SWRegister } from "@/components/sw-register";
 import { ArrowUpRight, Boxes } from "lucide-react";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -18,6 +21,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <body className="min-h-full flex flex-col">
         <AuthProvider>
+          <SWRegister />
+          {session?.user && (
+            <OfflineUserSession userId={session.user.id} role={session.user.role} />
+          )}
+          {session?.user && (
+            <OfflineSnapshotSync userId={session.user.id} role={session.user.role} />
+          )}
           {session?.user && (
             <header className="border-b border-white/10 bg-[#17233d] px-5 py-4 text-white shadow-lg shadow-slate-900/10 sm:px-8">
               <div className="mx-auto flex max-w-7xl items-center justify-between">
@@ -33,7 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <p className="text-sm font-medium">{session.user.name}</p>
                   <p className="text-xs text-white/55">{session.user.role}</p>
                 </div>
-                <LogoutButton />
+                <LogoutButton userId={session.user.id} />
               </div>
               </div>
             </header>
@@ -57,4 +67,5 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Sistema de Vendas",
   description: "Gestao de vendas, estoque, clientes e entregas.",
+  manifest: "/manifest.json",
 };

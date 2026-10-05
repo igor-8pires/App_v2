@@ -223,7 +223,7 @@ export async function updateSellerProfile(data: UpdateSellerProfileInput) {
         }
       }
 
-      if (categoryId) {
+      if (categoryId && baseUnit) {
         const products = await prisma.product.findMany({
           where: { categoryId, unit: baseUnit, active: true },
           select: { unit: true, purchaseUnit: true, unitsPerPurchaseUnit: true },
@@ -243,15 +243,24 @@ export async function updateSellerProfile(data: UpdateSellerProfileInput) {
             where: {
               sellerId,
               active: true,
-              categoryId,
-              productId,
-              baseUnit,
               ...(id ? { id: { not: id } } : {}),
             },
-            select: { unit: true, minQuantity: true, maxQuantity: true },
+            select: {
+              categoryId: true,
+              productId: true,
+              baseUnit: true,
+              unit: true,
+              minQuantity: true,
+              maxQuantity: true,
+            },
           })
+          const matchingScope = sameScope.filter((discount) =>
+            discount.categoryId === categoryId &&
+            discount.productId === productId &&
+            discount.baseUnit === baseUnit,
+          )
 
-          if (active && sameScope.some((discount) => discount.unit !== unit)) {
+          if (active && matchingScope.some((discount) => discount.unit !== unit)) {
             return {
               success: false as const,
               error: 'Todas as faixas deste escopo devem usar a mesma unidade.',
@@ -259,7 +268,7 @@ export async function updateSellerProfile(data: UpdateSellerProfileInput) {
           }
 
           if (active) {
-            const hasOverlap = sameScope.some((discount) =>
+            const hasOverlap = matchingScope.some((discount) =>
               minQuantity <= (discount.maxQuantity ?? Number.POSITIVE_INFINITY) &&
               (maxQuantity ?? Number.POSITIVE_INFINITY) >= discount.minQuantity,
             )

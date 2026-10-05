@@ -47,8 +47,37 @@ describe("faixas de desconto em precos", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedUseRouter.mockReturnValue({ refresh: jest.fn(), push: jest.fn() } as never);
-    mockedSaveQuantityDiscount.mockResolvedValue({ success: true });
-    mockedUpdateSellerProfile.mockResolvedValue({ success: true });
+    mockedSaveQuantityDiscount.mockResolvedValue({
+      success: true,
+      data: {
+        id: "discount-1",
+        sellerId: "seller-1",
+        categoryId: null,
+        productId: null,
+        baseUnit: null,
+        unit: null,
+        minQuantity: 1,
+        maxQuantity: null,
+        discountPercent: 5,
+        active: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    mockedUpdateSellerProfile.mockResolvedValue({
+      success: true,
+      data: {
+        id: "profile-1",
+        sellerId: "seller-1",
+        defaultMarginPercent: 15,
+        minMarginPercent: 5,
+        maxMarginPercent: 30,
+        allowOrderMarginChange: true,
+        active: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
   });
 
   it("salva uma faixa de categoria na unidade de compra selecionada", async () => {

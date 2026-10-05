@@ -58,14 +58,17 @@ export function NewOrderForm({
   customers,
   products,
   sellerProfile,
+  sellerId,
 }: {
   customers: Option[];
   products: ProductOption[];
   sellerProfile: SellerProfileInfo;
+  sellerId: string;
 }) {
   const router = useRouter();
 
   const [customerId, setCustomerId] = useState("");
+  const [deliveryNotes, setDeliveryNotes] = useState("");
   const [productId, setProductId] = useState("");
   const [enteredUnit, setEnteredUnit] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -359,6 +362,8 @@ export function NewOrderForm({
       try {
         await saveOfflineDraftOrder({
           customerId,
+          sellerId,
+          notes: deliveryNotes.trim(),
           total: items.reduce((sum, item) => sum + item.total, 0),
           items: items.map((item) => ({
             productId: item.productId,
@@ -380,12 +385,15 @@ export function NewOrderForm({
     try {
       result = await createOrderAction({
         customerId,
+        notes: deliveryNotes.trim(),
         items: items.map(toOrderPriceInput),
       });
     } catch {
       try {
         await saveOfflineDraftOrder({
           customerId,
+          sellerId,
+          notes: deliveryNotes.trim(),
           total,
           items: items.map((item) => ({
             productId: item.productId,
@@ -451,6 +459,24 @@ export function NewOrderForm({
             </option>
           ))}
         </select>
+      </div>
+
+      <div className="rounded-lg border bg-white p-4">
+        <label htmlFor="delivery-notes" className="text-sm font-medium">
+          Observações para o entregador
+        </label>
+        <textarea
+          id="delivery-notes"
+          value={deliveryNotes}
+          onChange={(event) => setDeliveryNotes(event.target.value)}
+          maxLength={1000}
+          rows={3}
+          placeholder="Ex.: entregar pela entrada lateral, tocar a campainha, falar com o porteiro..."
+          className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+        />
+        <p className="mt-1 text-xs text-gray-500">
+          Essas instruções ficarão visíveis para o entregador, inclusive após sincronizar um pedido offline.
+        </p>
       </div>
 
       <div className="rounded-lg border bg-white p-4">

@@ -249,6 +249,7 @@ export async function calculateOrderItemsPriceAction(
 
 const createOrderSchema = z.object({
   customerId: z.string().min(1),
+  notes: z.string().trim().max(1000).optional(),
   items: z.array(itemSchema).min(1),
 });
 
@@ -269,7 +270,7 @@ export async function createOrderAction(
   }
 
   const sellerId = session.user.id;
-  const { customerId, items } = parsed.data;
+  const { customerId, notes, items } = parsed.data;
 
   try {
     // Recalcula TUDO no backend, ignorando qualquer preço vindo do
@@ -355,6 +356,7 @@ export async function createOrderAction(
           subtotal,
           discount,
           total,
+          notes: notes || null,
           items: {
             create: calculatedItems.map((item) => ({
               productId: item.productId,

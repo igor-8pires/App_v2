@@ -20,6 +20,7 @@ const mockedCreateOrderAction = jest.mocked(createOrderAction);
 const mockedUseRouter = jest.mocked(useRouter);
 
 const formProps = {
+  sellerId: "seller-1",
   customers: [{ id: "customer-1", name: "Cliente 1" }],
   products: [{ id: "product-1", name: "Produto 1" }],
   sellerProfile: {

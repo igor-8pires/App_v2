@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { OfflineSnapshotWriter } from "@/components/offline-session";
 import { NewOrderForm } from "./new-order-form";
 
 export default async function NovoPedidoPage() {
@@ -26,18 +27,71 @@ export default async function NovoPedidoPage() {
     );
   }
 
-  const [customers, products] = await Promise.all([
-    prisma.customer.findMany({ orderBy: { name: "asc" } }),
+  const [customers, products, basePrices, quantityDiscounts] = await Promise.all([
+    prisma.customer.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, locationId: true },
+    }),
     prisma.product.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        active: true,
+        categoryId: true,
+        unit: true,
+        purchaseUnit: true,
+        unitsPerPurchaseUnit: true,
+      },
+    }),
+    prisma.basePrice.findMany({
+      where: { active: true },
+      select: { productId: true, locationId: true, price: true },
+    }),
+    prisma.quantityDiscount.findMany({
+      where: { sellerId: session.user.id, active: true },
+      select: {
+        categoryId: true,
+        productId: true,
+        baseUnit: true,
+        unit: true,
+        minQuantity: true,
+        maxQuantity: true,
+        discountPercent: true,
+      },
     }),
   ]);
 
   return (
     <main className="p-8">
+      <OfflineSnapshotWriter
+        userId={session.user.id}
+        role={session.user.role}
+        route="/pedidos/novo"
+        data={{
+          customers,
+          products,
+          basePrices: basePrices.map((basePrice) => ({
+            ...basePrice,
+            price: Number(basePrice.price),
+          })),
+          quantityDiscounts: quantityDiscounts.map((discount) => ({
+            ...discount,
+            discountPercent: Number(discount.discountPercent),
+          })),
+          sellerProfile: {
+            defaultMarginPercent: Number(sellerProfile.defaultMarginPercent),
+            minMarginPercent: Number(sellerProfile.minMarginPercent),
+            maxMarginPercent: Number(sellerProfile.maxMarginPercent),
+            allowOrderMarginChange: sellerProfile.allowOrderMarginChange,
+          },
+        }}
+      />
       <h1 className="text-2xl font-semibold">Novo pedido</h1>
       <NewOrderForm
+        sellerId={session.user.id}
         customers={customers.map((c) => ({ id: c.id, name: c.name }))}
         products={products.map((p) => ({
           id: p.id,

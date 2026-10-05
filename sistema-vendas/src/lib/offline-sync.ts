@@ -1,5 +1,6 @@
 import { db, OfflineOrderItem } from '@/modules/dexie-db'
 import { createOrderAction } from '@/app/pedidos/novo/actions'
+import { getOfflineUser } from '@/components/offline-session'
 
 export interface SyncProgress {
   total: number
@@ -12,7 +13,14 @@ export interface SyncProgress {
 export async function syncPendingOrders(
   onProgress?: (progress: SyncProgress) => void
 ): Promise<SyncProgress> {
-  const pending = await db.draftOrders.where('syncStatus').equals('PENDING_SYNC').toArray()
+  const offlineUser = getOfflineUser()
+  const pending = offlineUser
+    ? await db.draftOrders
+        .where('syncStatus')
+        .equals('PENDING_SYNC')
+        .filter((draft) => draft.sellerId === offlineUser.userId)
+        .toArray()
+    : []
 
   const progress: SyncProgress = {
     total: pending.length,
@@ -37,6 +45,7 @@ export async function syncPendingOrders(
       // Chama a Server Action no Next.js
       const res = await createOrderAction({
         customerId: draft.customerId,
+        notes: draft.notes,
         items: draft.items.map((i) => ({
           productId: i.productId,
           quantity: i.quantity,
@@ -76,8 +85,21 @@ export async function syncPendingOrders(
   return progress
 }
 
+export async function countPendingOrdersForOfflineUser(): Promise<number> {
+  const offlineUser = getOfflineUser()
+  if (!offlineUser) return 0
+
+  return db.draftOrders
+    .where('syncStatus')
+    .equals('PENDING_SYNC')
+    .filter((draft) => draft.sellerId === offlineUser.userId)
+    .count()
+}
+
 export async function saveOfflineDraftOrder(order: {
   customerId: string
+  sellerId?: string
+  notes?: string
   total: number
   items: OfflineOrderItem[]
 }): Promise<number> {

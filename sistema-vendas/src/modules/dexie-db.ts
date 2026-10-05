@@ -52,12 +52,22 @@ export interface OfflineDraftOrder {
   localId?: number
   serverId?: string
   customerId: string
+  notes?: string
   sellerId?: string
   total: number
   items: OfflineOrderItem[]
   createdAt: string
   syncStatus: 'PENDING_SYNC' | 'SYNCING' | 'SYNCED' | 'SYNC_ERROR'
   syncError?: string | null
+}
+
+export interface OfflinePageSnapshot {
+  id: string
+  userId: string
+  role: string
+  route: string
+  savedAt: string
+  data: unknown
 }
 
 // --- CLASSE DO BANCO INDEXEDDB COM DEXIE.JS ---
@@ -69,6 +79,7 @@ export class LocalSalesDB extends Dexie {
   sellerProfiles!: Table<OfflineSellerProfile>
   volumeDiscounts!: Table<OfflineVolumeDiscount>
   draftOrders!: Table<OfflineDraftOrder>
+  offlinePageSnapshots!: Table<OfflinePageSnapshot, string>
 
   constructor() {
     super('LocalSalesDB')
@@ -80,6 +91,16 @@ export class LocalSalesDB extends Dexie {
       sellerProfiles: 'sellerId',
       volumeDiscounts: 'id, productId, minQuantity',
       draftOrders: '++localId, serverId, customerId, sellerId, syncStatus, createdAt',
+    })
+
+    this.version(2).stores({
+      products: 'id, sku, name, active',
+      locations: 'id, name, city, state, active',
+      basePrices: 'id, [productId+locationId], productId, locationId',
+      sellerProfiles: 'sellerId',
+      volumeDiscounts: 'id, productId, minQuantity',
+      draftOrders: '++localId, serverId, customerId, sellerId, syncStatus, createdAt',
+      offlinePageSnapshots: 'id, userId, role, route, savedAt',
     })
   }
 }

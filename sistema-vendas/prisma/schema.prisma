@@ -244,6 +244,7 @@ model Order {
   subtotal             Float
   discount             Float
   total                Float
+  notes                String?
   paymentTermsApprovedAt   DateTime?
   paymentTermsApprovedById String?
   paymentDueAt              DateTime?

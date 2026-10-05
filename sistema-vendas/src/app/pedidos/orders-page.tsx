@@ -1,9 +1,9 @@
 'use client'
 
-import React, { useState, useEffect, useTransition } from 'react'
-import { db, calculateOfflinePrice } from '@/lib/dexie-db'
-import { createOrderAction } from '@/modules/orders/actions'
-import { syncPendingOrders } from '@/lib/offline-sync'
+import React, { useState, useEffect, useTransition, useCallback, useSyncExternalStore } from 'react'
+import { db, calculateOfflinePrice } from '@/modules/dexie-db'
+import { createOrderAction } from '@/app/pedidos/novo/actions'
+import { saveOfflineDraftOrder } from '@/lib/offline-sync'
 
 interface ProductOption {
   id: string
@@ -31,8 +31,21 @@ interface OrderCartItem {
   total: number
 }
 
+const subscribeToOnlineStatus = (callback: () => void) => {
+  window.addEventListener('online', callback)
+  window.addEventListener('offline', callback)
+
+  return () => {
+    window.removeEventListener('online', callback)
+    window.removeEventListener('offline', callback)
+  }
+}
+
+const getOnlineStatus = () => navigator.onLine
+const getServerOnlineStatus = () => true
+
 export default function OrdersPage() {
-  const [isOnline, setIsOnline] = useState(true)
+  const isOnline = useSyncExternalStore(subscribeToOnlineStatus, getOnlineStatus, getServerOnlineStatus)
   const [isPending, startTransition] = useTransition()
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
@@ -48,21 +61,7 @@ export default function OrdersPage() {
 
   const [cart, setCart] = useState<OrderCartItem[]>([])
 
-  useEffect(() => {
-    setIsOnline(navigator.onLine)
-    const handleStatus = () => setIsOnline(navigator.onLine)
-    window.addEventListener('online', handleStatus)
-    window.addEventListener('offline', handleStatus)
-
-    loadInitialData()
-
-    return () => {
-      window.removeEventListener('online', handleStatus)
-      window.removeEventListener('offline', handleStatus)
-    }
-  }, [])
-
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     try {
       const localProds = await db.products.toArray()
       const localLocs = await db.locations.toArray()
@@ -76,7 +75,15 @@ export default function OrdersPage() {
     } catch (err) {
       console.error('Erro ao carregar dados do IndexedDB:', err)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    // A leitura do IndexedDB é assíncrona; seus resultados atualizam o estado após a montagem.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadInitialData()
+  }, [loadInitialData])
+
+
 
   const handleAddToCart = async () => {
     if (!selectedProductId || !selectedLocationId || quantityInput <= 0) {
@@ -129,42 +136,36 @@ export default function OrdersPage() {
     }
 
     const grandTotal = cart.reduce((acc, i) => acc + i.total, 0)
-    const avgMargin = cart.reduce((acc, i) => acc + i.marginPercent, 0) / cart.length
 
     startTransition(async () => {
-      const orderPayload = {
-        customerId: selectedCustomerId,
-        locationId: selectedLocationId,
-        appliedMarginPercent: avgMargin,
-        total: grandTotal,
-        items: cart.map((c) => ({
-          productId: c.productId,
-          productName: c.productName,
-          quantity: c.quantity,
-          unitPrice: c.unitPrice,
-          total: c.total,
-        })),
-      }
-
       if (navigator.onLine) {
-        const res = await createOrderAction(orderPayload)
-        if (res.success) {
+        const res = await createOrderAction({
+          customerId: selectedCustomerId,
+          items: cart.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+            finalUnitPrice: item.unitPrice,
+          })),
+        })
+        if ('success' in res && res.success) {
           setFeedback({ type: 'success', message: `Pedido #${res.orderId} emitido com sucesso no servidor!` })
           setCart([])
         } else {
-          setFeedback({ type: 'error', message: res.error || 'Erro ao emitir pedido no servidor.' })
+          setFeedback({
+            type: 'error',
+            message: ('error' in res && res.error) || 'Erro ao emitir pedido no servidor.',
+          })
         }
       } else {
-        const localId = `draft_${Date.now()}`
-        await db.draftOrders.add({
-          localId,
-          createdAt: new Date().toISOString(),
-          syncStatus: 'PENDING_SYNC',
+        await saveOfflineDraftOrder({
           customerId: selectedCustomerId,
-          locationId: selectedLocationId,
-          appliedMarginPercent: avgMargin,
           total: grandTotal,
-          items: orderPayload.items,
+          items: cart.map((item) => ({
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            finalUnitPrice: item.unitPrice,
+          })),
         })
 
         setFeedback({
