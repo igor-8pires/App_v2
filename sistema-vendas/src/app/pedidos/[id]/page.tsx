@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, MapPin, Package, Phone, Truck, UserRound } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { PaymentPanel } from "@/modules/payments/payment-panel";
 
 const statusLabels: Record<string, string> = {
   DRAFT: "Rascunho",
@@ -32,6 +33,11 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
     include: {
       customer: true,
       seller: true,
+      payments: {
+        where: { status: "PAID" },
+        include: { recordedBy: { select: { name: true } } },
+        orderBy: { paidAt: "desc" },
+      },
       items: { include: { product: true } },
       deliveries: { include: { courier: true }, orderBy: { createdAt: "desc" }, take: 1 },
     },
@@ -52,6 +58,14 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
     return sum + standardUnitPrice * quantity;
   }, 0);
   const sellerDiscount = Math.max(standardTotal - order.total, 0);
+  const canCollectForDelivery =
+    session.user.role === "ENTREGADOR" &&
+    delivery?.courierId === session.user.id &&
+    ["ASSIGNED", "OUT_FOR_DELIVERY"].includes(delivery.status);
+  const canRecordPayment =
+    session.user.role === "ADMIN" ||
+    order.sellerId === session.user.id ||
+    canCollectForDelivery;
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 lg:py-10">
@@ -141,6 +155,21 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
           <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Responsável pela venda</p><p className="mt-2 font-semibold text-slate-900">{order.seller.name}</p></section>
         </div>
       </div>
+      {canRecordPayment && (
+        <div className="mt-5">
+          <PaymentPanel
+            orderId={order.id}
+            customerName={order.customer.name}
+            total={order.total}
+            payments={order.payments}
+            isAdmin={session.user.role === "ADMIN"}
+            canRecord={canRecordPayment}
+            showHistory
+            termsApprovedAt={order.paymentTermsApprovedAt}
+            dueAt={order.paymentDueAt}
+          />
+        </div>
+      )}
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -90,10 +91,18 @@ export default async function DashboardPage() {
     return (    
       <main className="min-h-screen bg-slate-50 p-6 text-slate-900 md:p-8">
         <div className="mx-auto max-w-7xl space-y-8">
-          <header>
-            <p className="text-sm font-medium text-blue-600">Painel administrativo</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight">Auditoria de vendas</h1>
-            <p className="mt-2 text-slate-500">Acompanhe pedidos, valores e o balanço financeiro.</p>
+          <header className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-blue-600">Painel administrativo</p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight">Auditoria de vendas</h1>
+              <p className="mt-2 text-slate-500">Acompanhe pedidos, valores e o balanço financeiro.</p>
+            </div>
+            <Link
+              href="/entregas/relatorio"
+              className="inline-flex min-h-10 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              Relatório de rota
+            </Link>
           </header>
 
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Resumo financeiro">

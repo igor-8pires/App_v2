@@ -38,6 +38,7 @@ export default async function ClienteDetailPage({
       customerId: id,
       ...(isAdmin ? {} : { sellerId: session.user.id }),
     },
+    include: { payments: { where: { status: "PAID" }, orderBy: { paidAt: "asc" } } },
     orderBy: { createdAt: "desc" },
   });
 
@@ -71,27 +72,45 @@ export default async function ClienteDetailPage({
         <table className="w-full text-sm">
           <thead className="border-b bg-gray-50 text-left text-gray-500">
             <tr>
+              <th className="px-4 py-3 font-medium">Pedido</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium">Total</th>
+              <th className="px-4 py-3 font-medium">Pago</th>
+              <th className="px-4 py-3 font-medium">Saldo</th>
+              <th className="px-4 py-3 font-medium">Pagamentos</th>
               <th className="px-4 py-3 font-medium">Criado em</th>
             </tr>
           </thead>
           <tbody>
             {orders.length === 0 && (
               <tr>
-                <td colSpan={3} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
                   Nenhum pedido ainda.
                 </td>
               </tr>
             )}
             {orders.map((order) => (
               <tr key={order.id} className="border-b last:border-0">
+                <td className="px-4 py-3">
+                  <Link className="text-blue-700 hover:underline" href={`/pedidos/${order.id}`}>
+                    #{order.id.slice(-6).toUpperCase()}
+                  </Link>
+                </td>
                 <td className="px-4 py-3">{statusLabels[order.status]}</td>
                 <td className="px-4 py-3">
                   {order.total.toLocaleString("pt-BR", {
                     style: "currency",
                     currency: "BRL",
                   })}
+                </td>
+                <td className="px-4 py-3">
+                  {order.payments.reduce((sum, payment) => sum + payment.amount, 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                </td>
+                <td className="px-4 py-3 font-medium">
+                  {Math.max(0, order.total - order.payments.reduce((sum, payment) => sum + payment.amount, 0)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                </td>
+                <td className="px-4 py-3 text-gray-500">
+                  {order.payments.length === 0 ? "Nenhum" : order.payments.map((payment) => `${payment.method === "DINHEIRO" ? "Dinheiro" : payment.method} ${payment.amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`).join(", ")}
                 </td>
                 <td className="px-4 py-3 text-gray-500">
                   {order.createdAt.toLocaleDateString("pt-BR")}

@@ -84,7 +84,9 @@ model User {
   sellerProfile       SellerProfile?          // Perfil de vendedor (se role = VENDEDOR)
   quantityDiscounts   QuantityDiscount[]      // Descontos por quantidade (se role = VENDEDOR)
   ordersAsSeller      Order[]               @relation("OrderSeller")      // Pedidos como vendedor (se role = VENDEDOR)
+  approvedPaymentTerms Order[]              @relation("OrderPaymentTermsApprover")
   deliveriesAsCourier Delivery[]            @relation("DeliveryCourier")  // Entregas como entregador (se role = ENTREGADOR)  
+  paymentsRecorded    Payment[]              @relation("PaymentRecorder")
   stockMovements      StockMovement[]        // Movimentos de estoque realizados pelo usuário                             
   deliveryOccurrences DeliveryOccurrence[]   // Ocorrências de entrega registradas pelo usuário
   auditLogs           AuditLog[]            // Logs de auditoria realizados pelo usuário
@@ -242,11 +244,15 @@ model Order {
   subtotal             Float
   discount             Float
   total                Float
+  paymentTermsApprovedAt   DateTime?
+  paymentTermsApprovedById String?
+  paymentDueAt              DateTime?
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
 
   customer       Customer        @relation(fields: [customerId], references: [id])
   seller         User            @relation("OrderSeller", fields: [sellerId], references: [id])
+  paymentTermsApprover User?     @relation("OrderPaymentTermsApprover", fields: [paymentTermsApprovedById], references: [id], onDelete: SetNull)
   items          OrderItem[]
   payments       Payment[]
   deliveries     Delivery[]
@@ -264,6 +270,7 @@ model OrderItem {
   quantity                Int
   enteredQuantity         Float?
   enteredUnit             String?
+  checkedForDelivery      Boolean  @default(false)
   basePrice               Float
   marginPercent           Float
   quantityDiscountPercent Float
@@ -279,17 +286,20 @@ model OrderItem {
 }
 
 model Payment {
-  id        String        @id @default(cuid())
-  orderId   String
-  method    PaymentMethod
-  amount    Float
-  status    PaymentStatus @default(PENDING)
-  paidAt    DateTime?
-  createdAt DateTime      @default(now())
+  id           String        @id @default(cuid())
+  orderId      String
+  recordedById String?
+  method       PaymentMethod
+  amount       Float
+  status       PaymentStatus @default(PENDING)
+  paidAt       DateTime?
+  createdAt    DateTime      @default(now())
 
-  order Order @relation(fields: [orderId], references: [id])
+  order      Order @relation(fields: [orderId], references: [id])
+  recordedBy User? @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
 
   @@index([orderId])
+  @@index([recordedById])
 }
 
 // ----------------------------------------------------------------------------

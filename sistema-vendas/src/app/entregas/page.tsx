@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -35,7 +36,15 @@ export default async function EntregasPage() {
 
   return (
     <main className="p-8">
-      <h1 className="text-2xl font-semibold">Todas as entregas</h1>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">Todas as entregas</h1>
+        <Link
+          href="/entregas/relatorio"
+          className="inline-flex min-h-10 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+        >
+          Relatório de rota
+        </Link>
+      </header>
       <div className="mt-6 overflow-x-auto rounded-lg border bg-white">
         <table className="w-full text-sm">
           <thead className="border-b bg-gray-50 text-left text-gray-500">

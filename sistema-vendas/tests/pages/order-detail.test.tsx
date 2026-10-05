@@ -12,6 +12,11 @@ jest.mock("next/navigation", () => ({
   redirect: jest.fn(),
   notFound: jest.fn(),
 }));
+jest.mock("@/modules/payments/payment-panel", () => ({
+  PaymentPanel: ({ canRecord }: { canRecord: boolean }) => (
+    <div data-testid="payment-panel" data-can-record={canRecord} />
+  ),
+}));
 
 const mockedAuth = jest.mocked(auth);
 const mockedFindOrder = jest.mocked(prisma.order.findUnique);
@@ -74,5 +79,22 @@ describe("detalhe do pedido", () => {
     expect(screen.getByText(/114,00/)).toBeInTheDocument();
     expect(screen.getByText(/5,70/)).toBeInTheDocument();
     expect(mockedRedirect).not.toHaveBeenCalled();
+  });
+
+  it("permite ao entregador vinculado registrar pagamento em entrega atribuída", async () => {
+    mockedAuth.mockResolvedValue({
+      user: { id: "courier-1", role: "ENTREGADOR" },
+    } as never);
+    mockedFindOrder.mockResolvedValue({
+      ...makeOrder(20, 100),
+      deliveries: [
+        { id: "delivery-1", courierId: "courier-1", status: "ASSIGNED", courier: null },
+      ],
+      payments: [],
+    } as never);
+
+    render(await PedidoDetalhePage({ params: Promise.resolve({ id: "order-1" }) }));
+
+    expect(screen.getByTestId("payment-panel")).toHaveAttribute("data-can-record", "true");
   });
 });

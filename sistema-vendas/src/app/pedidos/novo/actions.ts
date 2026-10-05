@@ -252,6 +252,8 @@ const createOrderSchema = z.object({
   items: z.array(itemSchema).min(1),
 });
 
+class OutstandingPaymentError extends Error {}
+
 export async function createOrderAction(
   input: z.infer<typeof createOrderSchema>,
 ) {
@@ -314,6 +316,35 @@ export async function createOrderAction(
     // Tudo dentro de uma transação: se qualquer passo falhar, nada é
     // salvo — design.md §7.
     const order = await prisma.$transaction(async (tx) => {
+      const previousOrders = await tx.order.findMany({
+        where: { customerId, status: { not: "CANCELLED" } },
+        select: {
+          id: true,
+          total: true,
+          paymentTermsApprovedAt: true,
+          paymentDueAt: true,
+          payments: {
+            where: { status: "PAID" },
+            select: { amount: true },
+          },
+        },
+      });
+      const now = new Date();
+      const unpaidOrder = previousOrders.find((previousOrder) => {
+        const paid = previousOrder.payments.reduce((sum, payment) => sum + payment.amount, 0);
+        const balance = Math.round((previousOrder.total - paid) * 100) / 100;
+        const hasValidDateExtension =
+          previousOrder.paymentTermsApprovedAt !== null &&
+          previousOrder.paymentDueAt !== null &&
+          previousOrder.paymentDueAt > now;
+        return balance > 0 && !hasValidDateExtension;
+      });
+      if (unpaidOrder) {
+        throw new OutstandingPaymentError(
+          `O pedido #${unpaidOrder.id.slice(-6).toUpperCase()} possui saldo pendente. Registre o recebimento no histórico do cliente antes de criar outra venda.`,
+        );
+      }
+
       const createdOrder = await tx.order.create({
         data: {
           customerId,
@@ -378,6 +409,7 @@ export async function createOrderAction(
 
     return { success: true, orderId: order.id };
   } catch (error) {
+    if (error instanceof OutstandingPaymentError) return { error: error.message };
     if (error instanceof PricingError) {
       return { error: error.message };
     }

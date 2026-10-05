@@ -86,6 +86,23 @@ export async function updateDeliveryStatusAction(
     return { error: `Não é possível mudar de ${delivery.status} para ${newStatus}.` };
   }
 
+  if (newStatus === "DELIVERED") {
+    const order = await prisma.order.findUnique({
+      where: { id: delivery.orderId },
+      select: {
+        total: true,
+        payments: { where: { status: "PAID" }, select: { amount: true } },
+      },
+    });
+    if (!order) return { error: "Pedido não encontrado." };
+
+    const paidAmount = order.payments.reduce((total, payment) => total + payment.amount, 0);
+    const balance = Math.round((order.total - paidAmount) * 100) / 100;
+    if (balance > 0) {
+      return { error: "Registre o pagamento total antes de marcar a entrega como concluída." };
+    }
+  }
+
   await prisma.delivery.update({
     where: { id: deliveryId },
     data: {
@@ -106,5 +123,115 @@ export async function updateDeliveryStatusAction(
   });
 
   revalidatePath("/entregas");
+  revalidatePath("/entregas/minhas");
+  revalidatePath("/entregas/historico");
+  revalidatePath("/entregas/relatorio");
+  revalidatePath(`/pedidos/${delivery.orderId}`);
+  return { success: true };
+}
+
+async function findOwnedAssignedDeliveryItem(deliveryId: string, orderItemId: string, courierId: string) {
+  return prisma.orderItem.findFirst({
+    where: {
+      id: orderItemId,
+      order: {
+        is: {
+          deliveries: {
+            some: { id: deliveryId, courierId, status: "ASSIGNED" },
+          },
+        },
+      },
+    },
+    include: { product: { select: { name: true } } },
+  });
+}
+
+export async function updateDeliveryItemCheckAction(
+  deliveryId: string,
+  orderItemId: string,
+  checked: boolean,
+) {
+  let user;
+  try {
+    user = await requireEntregador();
+  } catch {
+    return { error: "Não autorizado." };
+  }
+
+  if (
+    typeof deliveryId !== "string" ||
+    typeof orderItemId !== "string" ||
+    typeof checked !== "boolean"
+  ) {
+    return { error: "Dados inválidos." };
+  }
+
+  const item = await findOwnedAssignedDeliveryItem(deliveryId, orderItemId, user.id);
+  if (!item) return { error: "Item ou entrega não encontrado." };
+
+  await prisma.orderItem.update({
+    where: { id: item.id },
+    data: { checkedForDelivery: checked },
+  });
+  revalidatePath("/entregas/relacao");
+  return { success: true };
+}
+
+export async function recordDeliveryItemOccurrenceAction({
+  deliveryId,
+  orderItemId,
+  missing,
+  note,
+}: {
+  deliveryId: string;
+  orderItemId: string;
+  missing: boolean;
+  note: string;
+}) {
+  let user;
+  try {
+    user = await requireEntregador();
+  } catch {
+    return { error: "Não autorizado." };
+  }
+
+  if (
+    typeof deliveryId !== "string" ||
+    typeof orderItemId !== "string" ||
+    typeof missing !== "boolean" ||
+    typeof note !== "string"
+  ) {
+    return { error: "Dados inválidos." };
+  }
+
+  const cleanedNote = note.trim();
+  if (cleanedNote.length > 1000) {
+    return { error: "A observação deve ter no máximo 1.000 caracteres." };
+  }
+  if (!missing && !cleanedNote) {
+    return { error: "Informe uma observação para registrar." };
+  }
+
+  const item = await findOwnedAssignedDeliveryItem(deliveryId, orderItemId, user.id);
+  if (!item) return { error: "Item ou entrega não encontrado." };
+
+  const description = [
+    missing ? `Falta de item: ${item.product.name}.` : `Ocorrência no item ${item.product.name}.`,
+    cleanedNote,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  await prisma.deliveryOccurrence.create({
+    data: {
+      deliveryId,
+      createdBy: user.id,
+      type: "OTHER",
+      description,
+    },
+  });
+
+  revalidatePath("/entregas/relacao");
+  revalidatePath("/entregas/historico");
   return { success: true };
 }

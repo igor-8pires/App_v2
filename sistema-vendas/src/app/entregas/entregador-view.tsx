@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { assignDeliveryAction, updateDeliveryStatusAction } from "./actions";
+import { DeliveryChecklist } from "./delivery-checklist";
 
 const statusLabels: Record<string, string> = {
   ASSIGNED: "Atribuída",
@@ -29,6 +31,11 @@ function formatQuantity(value: number) {
   return value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 }
 
+function getOrderBalance(order: { total: number; payments: { amount: number }[] }) {
+  const paidAmount = order.payments.reduce((total, payment) => total + payment.amount, 0);
+  return Math.max(Math.round((order.total - paidAmount) * 100) / 100, 0);
+}
+
 type DeliveryView = "mine" | "available" | "relation" | "history";
 
 export async function EntregadorView({
@@ -48,65 +55,20 @@ export async function EntregadorView({
             ? { courierId: entregadorId, status: "ASSIGNED" }
             : { courierId: entregadorId, status: { in: ["DELIVERED", "FAILED", "CANCELLED"] } },
     include: {
+      occurrences: {
+        orderBy: { createdAt: "desc" },
+        select: { id: true, description: true, createdAt: true },
+      },
       order: {
-        include: { customer: true, items: { include: { product: true } } },
+        include: {
+          customer: true,
+          items: { include: { product: true } },
+          payments: { where: { status: "PAID" }, select: { amount: true } },
+        },
       },
     },
     orderBy: { createdAt: "asc" },
   });
-
-  const consolidatedItems = new Map<
-    string,
-    {
-      productId: string;
-      productName: string;
-      unit: string;
-      wholeQuantity: number;
-      fractionalQuantity: number;
-      wholeLines: number;
-      fractionalLines: number;
-      total: number;
-    }
-  >();
-
-  if (view === "relation") {
-    for (const delivery of deliveries) {
-      if (delivery.status !== "ASSIGNED") continue;
-      for (const item of delivery.order.items) {
-        const quantity = item.enteredQuantity ?? item.quantity;
-        const unit = item.enteredUnit ?? item.product.unit;
-        const key = `${item.productId}:${unit}`;
-        const current = consolidatedItems.get(key) ?? {
-          productId: item.productId,
-          productName: item.product.name,
-          unit,
-          wholeQuantity: 0,
-          fractionalQuantity: 0,
-          wholeLines: 0,
-          fractionalLines: 0,
-          total: 0,
-        };
-        if (Number.isInteger(quantity)) {
-          current.wholeQuantity += quantity;
-          current.wholeLines += 1;
-        } else {
-          current.fractionalQuantity += quantity;
-          current.fractionalLines += 1;
-        }
-        current.total += item.total;
-        consolidatedItems.set(key, current);
-      }
-    }
-  }
-
-  const relationItems = [...consolidatedItems.values()].sort((left, right) =>
-    left.productName.localeCompare(right.productName) || left.unit.localeCompare(right.unit),
-  );
-  const relationWholeLines = relationItems.reduce((total, item) => total + item.wholeLines, 0);
-  const relationFractionalLines = relationItems.reduce(
-    (total, item) => total + item.fractionalLines,
-    0,
-  );
 
   return (
     <main className="space-y-8 p-8">
@@ -126,7 +88,7 @@ export async function EntregadorView({
             : view === "available"
               ? "Pedidos atribuídos que ainda aguardam um entregador."
               : view === "relation"
-                ? "Resumo dos itens dos pedidos assumidos e ainda não iniciados."
+                ? "Confira os itens dos pedidos assumidos e registre faltas ou ocorrências."
                 : "Entregas já concluídas, falhadas ou canceladas."}
         </p>
       </div>
@@ -138,7 +100,7 @@ export async function EntregadorView({
             : view === "available"
               ? "Nenhuma entrega disponível no momento."
               : view === "relation"
-                ? "Não há itens para consolidar."
+                ? "Não há itens para conferir."
                 : "Nenhum histórico de entrega encontrado."}
         </p>
       )}
@@ -154,6 +116,12 @@ export async function EntregadorView({
               <p className="text-sm text-gray-500">
                 {delivery.order.customer.address ?? "Endereço não informado"}
               </p>
+              <Link
+                href={`/pedidos/${delivery.order.id}`}
+                className="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline"
+              >
+                Pedido #{delivery.order.id.slice(-6).toUpperCase()} · Detalhes
+              </Link>
               <div className="mt-3 border-t pt-3 text-sm text-gray-600">
                 <p className="font-medium text-gray-800">Itens do pedido</p>
                 {delivery.order.items.map((item) => {
@@ -199,6 +167,16 @@ export async function EntregadorView({
                 </form>
               ) : (
                 <>
+                  {view === "mine" &&
+                    ["ASSIGNED", "OUT_FOR_DELIVERY"].includes(delivery.status) &&
+                    getOrderBalance(delivery.order) > 0 && (
+                      <Link
+                        href={`/pedidos/${delivery.order.id}#pagamentos`}
+                        className="inline-flex h-9 items-center rounded-md border border-emerald-800 px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
+                      >
+                        Registrar pagamento
+                      </Link>
+                    )}
                   {delivery.status === "ASSIGNED" && (
                     <form
                       action={async () => {
@@ -209,6 +187,9 @@ export async function EntregadorView({
                         );
                         if (result?.error === "Não autorizado.") {
                           redirect("/login?callbackUrl=%2Fentregas%2Fminhas");
+                        }
+                        if (result?.error) {
+                          redirect(`/entregas/minhas?erro=${encodeURIComponent(result.error)}`);
                         }
                       }}
                     >
@@ -229,12 +210,23 @@ export async function EntregadorView({
                           if (result?.error === "Não autorizado.") {
                             redirect("/login?callbackUrl=%2Fentregas%2Fminhas");
                           }
+                          if (result?.error) {
+                            redirect(`/entregas/minhas?erro=${encodeURIComponent(result.error)}`);
+                          }
                         }}
                       >
-                        <button className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white">
+                        <button
+                          disabled={getOrderBalance(delivery.order) > 0}
+                          className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        >
                           Marcar como entregue
                         </button>
                       </form>
+                      {getOrderBalance(delivery.order) > 0 && (
+                        <p className="max-w-40 text-xs text-slate-600">
+                          Registre o pagamento total para concluir a entrega.
+                        </p>
+                      )}
                       <form
                         action={async () => {
                           "use server";
@@ -244,6 +236,9 @@ export async function EntregadorView({
                           );
                           if (result?.error === "Não autorizado.") {
                             redirect("/login?callbackUrl=%2Fentregas%2Fminhas");
+                          }
+                          if (result?.error) {
+                            redirect(`/entregas/minhas?erro=${encodeURIComponent(result.error)}`);
                           }
                         }}
                       >
@@ -261,79 +256,25 @@ export async function EntregadorView({
       </div>}
 
       {view === "relation" && deliveries.length > 0 && (
-        <section className="space-y-6">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="border-l-4 border-slate-700 bg-white px-4 py-3">
-              <p className="text-sm text-slate-600">Pedidos para separar</p>
-              <p className="mt-1 text-2xl font-semibold text-slate-950">{deliveries.length}</p>
-            </div>
-            <div className="border-l-4 border-sky-700 bg-white px-4 py-3">
-              <p className="text-sm text-slate-600">Linhas inteiras</p>
-              <p className="mt-1 text-2xl font-semibold text-slate-950">{relationWholeLines}</p>
-            </div>
-            <div className="border-l-4 border-amber-500 bg-white px-4 py-3">
-              <p className="text-sm text-slate-600">Linhas fracionadas</p>
-              <p className="mt-1 text-2xl font-semibold text-slate-950">{relationFractionalLines}</p>
-            </div>
-          </div>
-
-          <div className="border-y border-slate-200 py-5">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-950">
-                  Relação consolidada para separação
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Quantidades agrupadas por produto e unidade, sem misturar inteiros e frações.
-                </p>
-              </div>
-              <span className="text-sm text-slate-500">
-                {relationWholeLines + relationFractionalLines} linhas de produto
-              </span>
-            </div>
-
-            {relationItems.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">
-                Os pedidos atribuídos ainda não possuem itens.
-              </p>
-            ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[760px] text-sm">
-                  <thead className="border-b border-slate-200 text-left text-slate-500">
-                    <tr>
-                      <th className="py-3 pr-4 text-right font-medium">Quantidade</th>
-                      <th className="px-4 py-3 font-medium">Unidade</th>
-                      <th className="px-4 py-3 font-medium">Descrição</th>
-                      <th className="py-3 pl-4 text-right font-medium">Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {relationItems.map((item) => (
-                      <tr key={`${item.productId}:${item.unit}`} className="border-b border-slate-100 last:border-0">
-                        <td className="py-3 pr-4 text-right tabular-nums">
-                          <span className="font-semibold">
-                            {formatQuantity(item.wholeQuantity + item.fractionalQuantity)}
-                          </span>
-                          <span className="block text-xs text-slate-500">
-                            Inteiros: {formatQuantity(item.wholeQuantity)} ({item.wholeLines})
-                            {' · '}Fracionados: {formatQuantity(item.fractionalQuantity)} ({item.fractionalLines})
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">{item.unit}</td>
-                        <th scope="row" className="px-4 py-3 text-left font-medium text-slate-900">
-                          {item.productName}
-                        </th>
-                        <td className="py-3 pl-4 text-right font-medium">
-                          {formatBRL(item.total)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </section>
+        <DeliveryChecklist
+          deliveries={deliveries.map((delivery) => ({
+            id: delivery.id,
+            orderId: delivery.order.id,
+            customerName: delivery.order.customer.name,
+            address: delivery.order.customer.address,
+            occurrences: delivery.occurrences,
+            items: delivery.order.items.map((item) => ({
+              id: item.id,
+              productId: item.productId,
+              productName: item.product.name,
+              quantity: item.quantity,
+              unit: item.product.unit,
+              purchaseUnit: item.product.purchaseUnit,
+              unitsPerPurchaseUnit: item.product.unitsPerPurchaseUnit,
+              checked: item.checkedForDelivery,
+            })),
+          }))}
+        />
       )}
     </main>
   );
