@@ -2,6 +2,7 @@
 "use server";
 
 import { z } from "zod";
+import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
@@ -249,11 +250,16 @@ export async function calculateOrderItemsPriceAction(
 
 const createOrderSchema = z.object({
   customerId: z.string().min(1),
+  offlineSyncId: z.string().min(1).max(128).optional(),
   notes: z.string().trim().max(1000).optional(),
   items: z.array(itemSchema).min(1),
 });
 
 class OutstandingPaymentError extends Error {}
+
+function isUniqueConstraintError(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
 
 export async function createOrderAction(
   input: z.infer<typeof createOrderSchema>,
@@ -270,9 +276,22 @@ export async function createOrderAction(
   }
 
   const sellerId = session.user.id;
-  const { customerId, notes, items } = parsed.data;
+  const { customerId, offlineSyncId, notes, items } = parsed.data;
 
   try {
+    if (offlineSyncId) {
+      const existingOrder = await prisma.order.findUnique({
+        where: { offlineSyncId },
+        select: { id: true, sellerId: true },
+      });
+      if (existingOrder) {
+        if (existingOrder.sellerId !== sellerId) return { error: "Não autorizado." };
+        revalidatePath("/pedidos");
+        revalidatePath("/dashboard");
+        return { success: true, orderId: existingOrder.id };
+      }
+    }
+
     // Recalcula TUDO no backend, ignorando qualquer preço vindo do
     // cliente — design.md §4: "o preço final nunca deve ser calculado
     // ou validado somente no frontend".
@@ -357,6 +376,7 @@ export async function createOrderAction(
           discount,
           total,
           notes: notes || null,
+          ...(offlineSyncId ? { offlineSyncId } : {}),
           items: {
             create: calculatedItems.map((item) => ({
               productId: item.productId,
@@ -409,8 +429,21 @@ export async function createOrderAction(
       return createdOrder;
     });
 
+    revalidatePath("/pedidos");
+    revalidatePath("/dashboard");
     return { success: true, orderId: order.id };
   } catch (error) {
+    if (offlineSyncId && isUniqueConstraintError(error)) {
+      const existingOrder = await prisma.order.findUnique({
+        where: { offlineSyncId },
+        select: { id: true, sellerId: true },
+      });
+      if (existingOrder?.sellerId === sellerId) {
+        revalidatePath("/pedidos");
+        revalidatePath("/dashboard");
+        return { success: true, orderId: existingOrder.id };
+      }
+    }
     if (error instanceof OutstandingPaymentError) return { error: error.message };
     if (error instanceof PricingError) {
       return { error: error.message };

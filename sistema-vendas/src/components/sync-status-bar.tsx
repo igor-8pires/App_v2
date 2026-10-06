@@ -1,11 +1,13 @@
 'use client'
 
 import React, { useState, useEffect, useSyncExternalStore } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import {
   countPendingOrdersForOfflineUser,
   syncPendingOrders,
   registerAutoSyncListener,
-} from '@/lib/offline-sync'
+} from '@/modules/offline-sync-manager'
 
 const subscribeToOnlineStatus = (callback: () => void) => {
   window.addEventListener('online', callback)
@@ -21,6 +23,7 @@ const getOnlineStatus = () => navigator.onLine
 const getServerOnlineStatus = () => true
 
 export function SyncStatusBar() {
+  const router = useRouter()
   const isOnline = useSyncExternalStore(
     subscribeToOnlineStatus,
     getOnlineStatus,
@@ -68,6 +71,7 @@ export function SyncStatusBar() {
 
       if (results.total > 0) {
         setSyncMessage(`Sincronização concluída: ${successCount} salvos, ${errorCount} com erro.`)
+        if (successCount > 0) router.refresh()
       } else {
         setSyncMessage('Nenhum pedido pendente de sincronização.')
       }
@@ -80,10 +84,6 @@ export function SyncStatusBar() {
       const count = await countPendingOrdersForOfflineUser()
       setPendingCount(count)
     }
-  }
-
-  if (isOnline && pendingCount === 0 && !syncMessage) {
-    return null
   }
 
   return (
@@ -112,17 +112,20 @@ export function SyncStatusBar() {
         <span>
           {!isOnline
             ? 'Modo Offline: Operando com cache local. Os pedidos serão salvos no dispositivo.'
-            : syncMessage || `${pendingCount} pedido(s) rascunho pendente(s) de sincronização.`}
+            : syncMessage || (pendingCount > 0
+              ? `${pendingCount} pedido(s) rascunho pendente(s) de sincronização.`
+              : 'Tudo sincronizado.')}
         </span>
       </div>
 
-      {isOnline && pendingCount > 0 && (
+      {isOnline && (
         <button
           onClick={handleManualSync}
           disabled={isSyncing}
-          className="px-3 py-1 bg-white text-blue-700 hover:bg-blue-50 font-semibold rounded text-xs transition-colors shadow-sm disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-2 rounded bg-white px-3 py-1 text-xs font-semibold text-blue-700 shadow-sm transition-colors hover:bg-blue-50 disabled:opacity-50"
         >
-          {isSyncing ? 'Sincronizando...' : 'Sincronizar Agora'}
+          <RefreshCw className={`size-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+          {isSyncing ? 'Sincronizando...' : 'Sincronizar'}
         </button>
       )}
     </div>

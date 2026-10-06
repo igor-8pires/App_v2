@@ -11,13 +11,20 @@ export async function getOfflineSnapshots() {
   const role = session.user.role
   const isCourier = role === 'ENTREGADOR'
 
-  const [products, customers, basePrices, sellerProfile, quantityDiscounts, orders, deliveries] =
+  const [products, customers, locations, basePrices, sellerProfile, quantityDiscounts, orders, deliveries] =
     await Promise.all([
       prisma.product.findMany({
         include: { category: true },
         orderBy: { name: 'asc' },
       }),
       isCourier ? Promise.resolve([]) : prisma.customer.findMany({ orderBy: { name: 'asc' } }),
+      isCourier
+        ? Promise.resolve([])
+        : prisma.location.findMany({
+            where: { active: true },
+            select: { id: true, name: true, city: true, state: true },
+            orderBy: { name: 'asc' },
+          }),
       isCourier
         ? Promise.resolve([])
         : prisma.basePrice.findMany({ where: { active: true } }),
@@ -79,6 +86,54 @@ export async function getOfflineSnapshots() {
               active: product.active,
               unit: product.unit,
             })),
+          },
+        ]
+      : []),
+    ...(!isCourier
+      ? [
+          {
+            route: '/precos',
+            data: {
+              customers: customers.map((customer) => ({
+                id: customer.id,
+                name: customer.name,
+                locationId: customer.locationId,
+              })),
+              products: products
+                .filter((product) => product.active)
+                .map((product) => ({
+                  id: product.id,
+                  name: product.name,
+                  sku: product.sku,
+                  categoryId: product.categoryId,
+                  unit: product.unit,
+                  purchaseUnit: product.purchaseUnit,
+                  unitsPerPurchaseUnit: product.unitsPerPurchaseUnit,
+                })),
+              locations,
+              basePrices: basePrices.map((price) => ({
+                productId: price.productId,
+                locationId: price.locationId,
+                price: Number(price.price),
+              })),
+              quantityDiscounts: quantityDiscounts.map((discount) => ({
+                categoryId: discount.categoryId,
+                productId: discount.productId,
+                baseUnit: discount.baseUnit,
+                unit: discount.unit,
+                minQuantity: discount.minQuantity,
+                maxQuantity: discount.maxQuantity,
+                discountPercent: Number(discount.discountPercent),
+              })),
+              sellerProfile: sellerProfile?.active
+                ? {
+                    defaultMarginPercent: Number(sellerProfile.defaultMarginPercent),
+                    minMarginPercent: Number(sellerProfile.minMarginPercent),
+                    maxMarginPercent: Number(sellerProfile.maxMarginPercent),
+                    allowOrderMarginChange: sellerProfile.allowOrderMarginChange,
+                  }
+                : null,
+            },
           },
         ]
       : []),

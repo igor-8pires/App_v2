@@ -9,7 +9,10 @@ import {
   createOrderAction,
 } from "./actions";
 import { getLoginUrl } from "@/lib/client-auth";
-import { saveOfflineDraftOrder } from "@/lib/offline-sync";
+import {
+  createOfflineSyncId,
+  saveOfflineDraftOrder,
+} from "@/modules/offline-sync-manager";
 
 type Option = { id: string; name: string };
 type ProductOption = Option & {
@@ -381,10 +384,12 @@ export function NewOrderForm({
     }
 
     setConfirming(true);
+    const offlineSyncId = createOfflineSyncId();
     let result;
     try {
       result = await createOrderAction({
         customerId,
+        offlineSyncId,
         notes: deliveryNotes.trim(),
         items: items.map(toOrderPriceInput),
       });
@@ -393,6 +398,7 @@ export function NewOrderForm({
         await saveOfflineDraftOrder({
           customerId,
           sellerId,
+          syncId: offlineSyncId,
           notes: deliveryNotes.trim(),
           total,
           items: items.map((item) => ({

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { getOfflineSnapshots } from '@/modules/offline/actions'
-import { db } from '@/modules/dexie-db'
+import { db } from '@/modules/local-storage-db'
 
 export function OfflineSnapshotSync({
   userId,

@@ -1,9 +1,9 @@
 'use client'
 
 import React, { useState, useEffect, useTransition, useCallback, useSyncExternalStore } from 'react'
-import { db, calculateOfflinePrice } from '@/modules/dexie-db'
+import { db, calculateOfflinePrice } from '@/modules/local-storage-db'
 import { createOrderAction } from '@/app/pedidos/novo/actions'
-import { saveOfflineDraftOrder } from '@/lib/offline-sync'
+import { saveOfflineDraftOrder } from '@/modules/offline-sync-manager'
 
 interface ProductOption {
   id: string
@@ -73,12 +73,12 @@ export default function OrdersPage() {
         { id: 'c2', name: 'Comércio de Bebidas Silva' },
       ])
     } catch (err) {
-      console.error('Erro ao carregar dados do IndexedDB:', err)
+      console.error('Erro ao carregar dados locais:', err)
     }
   }, [])
 
   useEffect(() => {
-    // A leitura do IndexedDB é assíncrona; seus resultados atualizam o estado após a montagem.
+    // A leitura do armazenamento local atualiza o estado após a montagem.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadInitialData()
   }, [loadInitialData])

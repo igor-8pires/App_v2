@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import DeliveryRouteReportPage from "@/app/entregas/relatorio/page";
@@ -65,9 +65,12 @@ describe("relatório de rota do entregador", () => {
 
     expect(screen.getAllByText("PIX")).toHaveLength(2);
     expect(screen.getAllByText("Dinheiro")).toHaveLength(2);
-    expect(screen.getByText("R$ 30,00")).toBeInTheDocument();
-    expect(screen.getByText("R$ 20,00")).toBeInTheDocument();
-    expect(screen.getByText("R$ 50,00")).toBeInTheDocument();
+    const paymentSummary = within(
+      screen.getByRole("region", { name: "Resumo de pagamentos" }),
+    );
+    expect(paymentSummary.getByText("R$ 30,00")).toBeInTheDocument();
+    expect(paymentSummary.getByText("R$ 20,00")).toBeInTheDocument();
+    expect(paymentSummary.getByText("R$ 50,00")).toBeInTheDocument();
     expect(screen.getByText("Mercado Central")).toBeInTheDocument();
     expect(screen.getAllByText("Ana Entregadora").length).toBeGreaterThan(1);
 

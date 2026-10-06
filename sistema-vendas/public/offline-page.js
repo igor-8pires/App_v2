@@ -1,9 +1,11 @@
 const root = document.getElementById('offline-content');
 const userKey = 'sistema-vendas-offline-user';
+const storagePrefix = 'sistema-vendas:offline:';
 const routeAccess = {
   '/pedidos': ['ADMIN', 'VENDEDOR'],
   '/pedidos/novo': ['ADMIN', 'VENDEDOR'],
   '/produtos': ['ADMIN', 'VENDEDOR'],
+  '/precos': ['ADMIN', 'VENDEDOR'],
   '/entregas/minhas': ['ENTREGADOR'],
 };
 const statusNames = {
@@ -37,16 +39,42 @@ function showMessage(message) {
   element('p', root, message, 'notice');
 }
 
+function readTable(name) {
+  try {
+    const value = JSON.parse(localStorage.getItem(`${storagePrefix}${name}`) || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeTable(name, records) {
+  localStorage.setItem(`${storagePrefix}${name}`, JSON.stringify(records));
+}
+
+function putRecord(name, key, record) {
+  const records = readTable(name);
+  const index = records.findIndex((item) => item[key] === record[key]);
+  if (index < 0) records.push(record);
+  else records[index] = record;
+  writeTable(name, records);
+}
+
+function readRecord(name, key, value) {
+  return readTable(name).find((record) => record[key] === value) || null;
+}
+
 function addNavigation(user) {
   const nav = element('nav', root, undefined, 'nav');
   const routes = user.role === 'ENTREGADOR'
     ? ['/entregas/minhas']
-    : ['/pedidos', '/pedidos/novo', '/produtos'];
+    : ['/pedidos', '/pedidos/novo', '/produtos', '/precos'];
   for (const route of routes) {
     const labels = {
       '/pedidos': 'Pedidos',
       '/pedidos/novo': 'Novo pedido offline',
       '/produtos': 'Produtos',
+      '/precos': 'Preços offline',
       '/entregas/minhas': 'Entregas ativas',
     };
     const link = element('a', nav, labels[route]);
@@ -201,6 +229,154 @@ function getLineDiscount(line, lines, rules) {
   return generalRule?.discountPercent || 0;
 }
 
+function renderOfflinePrices(snapshot) {
+  const data = snapshot.data;
+  const products = data.products || [];
+  const locations = data.locations || [];
+  const basePrices = data.basePrices || [];
+
+  element('h2', root, 'Preços salvos');
+  if (!basePrices.length) {
+    element('p', root, 'Nenhum preço-base salvo neste dispositivo.', 'muted');
+  } else {
+    const productById = new Map(products.map((product) => [product.id, product]));
+    const locationById = new Map(locations.map((location) => [location.id, location]));
+    const availablePrices = basePrices.filter(
+      (price) => productById.has(price.productId) && locationById.has(price.locationId),
+    );
+    if (!availablePrices.length) {
+      element('p', root, 'Nenhum preço ativo para os produtos e localidades salvos.', 'muted');
+    } else {
+      const wrapper = element('div', root, undefined, 'table-wrap');
+      const table = element('table', wrapper);
+      const head = element('thead', table);
+      const header = element('tr', head);
+      for (const title of ['Produto', 'SKU', 'Unidade', 'Localidade', 'Preço-base']) {
+        element('th', header, title);
+      }
+      const body = element('tbody', table);
+      for (const price of availablePrices) {
+        const product = productById.get(price.productId);
+        const location = locationById.get(price.locationId);
+        const row = element('tr', body);
+        element('td', row, product.name);
+        element('td', row, product.sku);
+        element('td', row, product.unit || 'UN');
+        element('td', row, `${location.name} (${location.city}/${location.state})`);
+        element('td', row, money(price.price));
+      }
+    }
+  }
+
+  const calculator = element('section', root, undefined, 'entry');
+  element('h3', calculator, 'Simular preço final');
+  const profile = data.sellerProfile;
+  if (!profile) {
+    element('p', calculator, 'Preço final indisponível: não há perfil comercial ativo salvo.', 'muted');
+    return;
+  }
+
+  const customerLabel = element('label', calculator, 'Cliente');
+  customerLabel.htmlFor = 'offline-price-customer';
+  const customerSelect = element('select', calculator);
+  customerSelect.id = 'offline-price-customer';
+  customerSelect.className = 'mt-1 w-full rounded-md border px-3 py-2 text-sm';
+  element('option', customerSelect, 'Selecione um cliente').value = '';
+  for (const customer of data.customers || []) {
+    const option = element('option', customerSelect, customer.name);
+    option.value = customer.id;
+  }
+
+  const productLabel = element('label', calculator, 'Produto');
+  productLabel.htmlFor = 'offline-price-product';
+  productLabel.className = 'mt-3 block';
+  const productSelect = element('select', calculator);
+  productSelect.id = 'offline-price-product';
+  productSelect.className = 'mt-1 w-full rounded-md border px-3 py-2 text-sm';
+  element('option', productSelect, 'Selecione um produto').value = '';
+  for (const product of products) {
+    const option = element('option', productSelect, product.name);
+    option.value = product.id;
+  }
+
+  const quantityLabel = element('label', calculator, 'Quantidade');
+  quantityLabel.htmlFor = 'offline-price-quantity';
+  quantityLabel.className = 'mt-3 block';
+  const quantityInput = element('input', calculator);
+  quantityInput.id = 'offline-price-quantity';
+  quantityInput.type = 'number';
+  quantityInput.min = '1';
+  quantityInput.step = '1';
+  quantityInput.value = '1';
+  quantityInput.className = 'mt-1 w-full rounded-md border px-3 py-2 text-sm';
+
+  const unitLabel = element('label', calculator, 'Unidade');
+  unitLabel.htmlFor = 'offline-price-unit';
+  unitLabel.className = 'mt-3 block';
+  const unitSelect = element('select', calculator);
+  unitSelect.id = 'offline-price-unit';
+  unitSelect.className = 'mt-1 w-full rounded-md border px-3 py-2 text-sm';
+
+  const updateUnits = () => {
+    unitSelect.replaceChildren();
+    const product = products.find((item) => item.id === productSelect.value);
+    const units = product ? [...new Set([product.unit, product.purchaseUnit].filter(Boolean))] : [];
+    if (!units.length) element('option', unitSelect, 'Selecione um produto').value = '';
+    for (const unit of units) {
+      const option = element('option', unitSelect, unit);
+      option.value = unit;
+    }
+  };
+
+  const estimate = element('p', calculator, 'Selecione cliente e produto para calcular.', 'muted');
+  const updateEstimate = () => {
+    const customer = (data.customers || []).find((item) => item.id === customerSelect.value);
+    const product = products.find((item) => item.id === productSelect.value);
+    const quantity = Number(quantityInput.value);
+    if (!customer || !product || !Number.isInteger(quantity) || quantity <= 0) {
+      estimate.textContent = 'Selecione cliente e produto e informe uma quantidade inteira válida.';
+      return;
+    }
+
+    const basePrice = basePrices.find(
+      (price) => price.productId === product.id && price.locationId === customer.locationId,
+    );
+    if (!basePrice) {
+      estimate.textContent = 'Não há preço-base salvo para este produto na localidade do cliente.';
+      return;
+    }
+
+    const unit = unitSelect.value || product.unit;
+    const factor = unit === product.unit ? 1 : Number(product.unitsPerPurchaseUnit || 0);
+    if (factor <= 0) {
+      estimate.textContent = 'A conversão da unidade selecionada não está configurada.';
+      return;
+    }
+
+    const line = {
+      product,
+      quantity,
+      enteredUnit: unit,
+      factor,
+      baseQuantity: quantity * factor,
+    };
+    const discountPercent = getLineDiscount(line, [line], data.quantityDiscounts || []);
+    const unitPrice = Number(basePrice.price) *
+      (1 + Number(profile.defaultMarginPercent) / 100) *
+      (1 - discountPercent / 100) * factor;
+    estimate.textContent = `Preço estimado: ${money(unitPrice)} por ${unit} · Total: ${money(unitPrice * quantity)} · Desconto: ${discountPercent}%`;
+  };
+
+  productSelect.addEventListener('change', () => {
+    updateUnits();
+    updateEstimate();
+  });
+  customerSelect.addEventListener('change', updateEstimate);
+  quantityInput.addEventListener('input', updateEstimate);
+  unitSelect.addEventListener('change', updateEstimate);
+  updateUnits();
+}
+
 async function renderOfflineOrderForm(snapshot, user, savedWork) {
   const data = snapshot.data;
   const customers = data.customers || [];
@@ -279,7 +455,7 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
 
   const addButton = element('button', form, 'Adicionar item');
   addButton.type = 'button';
-  addButton.className = 'mt-4 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white';
+  addButton.className = 'button button-secondary';
   const errorMessage = element('p', form, '', 'muted');
   const cartContainer = element('div', root);
   const notesLabel = element('label', root, 'Observações para o entregador');
@@ -294,36 +470,25 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
   notesInput.className = 'mt-1 w-full rounded-md border bg-white px-3 py-2 text-sm';
   const saveButton = element('button', root, 'Salvar rascunho neste dispositivo');
   saveButton.type = 'button';
-  saveButton.className = 'mt-4 rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white';
+  saveButton.className = 'button button-confirm';
   const feedback = element('p', root, '', 'muted');
 
   function persistWork() {
-    const request = indexedDB.open('LocalSalesDB');
-    request.onsuccess = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains('offlinePageSnapshots')) {
-        db.close();
-        return;
-      }
-      const transaction = db.transaction('offlinePageSnapshots', 'readwrite');
-      transaction.objectStore('offlinePageSnapshots').put({
-        id: `${user.userId}:/pedidos/novo:work`,
-        userId: user.userId,
-        role: user.role,
-        route: '/pedidos/novo:work',
-        savedAt: new Date().toISOString(),
-        data: {
-          customerId: selectedCustomerId,
-          notes,
-          cart,
-          selectedProductId: productSelect.value,
-          quantity: Number(quantityInput.value) || 1,
-          enteredUnit: unitSelect.value,
-        },
-      });
-      transaction.oncomplete = () => db.close();
-      transaction.onerror = () => db.close();
-    };
+    putRecord('offlinePageSnapshots', 'id', {
+      id: `${user.userId}:/pedidos/novo:work`,
+      userId: user.userId,
+      role: user.role,
+      route: '/pedidos/novo:work',
+      savedAt: new Date().toISOString(),
+      data: {
+        customerId: selectedCustomerId,
+        notes,
+        cart,
+        selectedProductId: productSelect.value,
+        quantity: Number(quantityInput.value) || 1,
+        enteredUnit: unitSelect.value,
+      },
+    });
   }
 
   function priceCart() {
@@ -442,11 +607,11 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
       feedback.textContent = 'Escolha cliente e itens com preços disponíveis antes de salvar.';
       return;
     }
-    const request = indexedDB.open('LocalSalesDB');
-    request.onsuccess = () => {
-      const db = request.result;
-      const transaction = db.transaction(['draftOrders', 'offlinePageSnapshots'], 'readwrite');
-      transaction.objectStore('draftOrders').add({
+    try {
+      const drafts = readTable('draftOrders');
+      const localId = drafts.reduce((max, draft) => Math.max(max, Number(draft.localId) || 0), 0) + 1;
+      drafts.push({
+        localId,
         sellerId: user.userId,
         customerId: selectedCustomerId,
         notes: notes.trim(),
@@ -456,23 +621,22 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
         syncStatus: 'PENDING_SYNC',
         syncError: null,
       });
-      transaction.objectStore('offlinePageSnapshots').delete(`${user.userId}:/pedidos/novo:work`);
-      transaction.oncomplete = () => {
-        db.close();
-        cart = [];
-        notes = '';
-        notesInput.value = '';
-        updatePersistedCart();
-        feedback.textContent = 'Rascunho salvo. Será revalidado e sincronizado ao reconectar.';
-      };
-      transaction.onerror = () => {
-        db.close();
-        feedback.textContent = 'Não foi possível salvar o rascunho neste dispositivo.';
-      };
-    };
+      writeTable('draftOrders', drafts);
+      writeTable(
+        'offlinePageSnapshots',
+        readTable('offlinePageSnapshots').filter((snapshot) => snapshot.id !== `${user.userId}:/pedidos/novo:work`),
+      );
+      cart = [];
+      notes = '';
+      notesInput.value = '';
+      updatePersistedCart();
+      feedback.textContent = 'Rascunho salvo. Será revalidado e sincronizado ao reconectar.';
+    } catch {
+      feedback.textContent = 'Não foi possível salvar o rascunho neste dispositivo.';
+    }
   });
 
-  const savedDraft = await readRequest('offlinePageSnapshots', `${user.userId}:/pedidos/novo:work`);
+  const savedDraft = readRecord('offlinePageSnapshots', 'id', `${user.userId}:/pedidos/novo:work`);
   if (savedDraft?.data) {
     selectedCustomerId = savedDraft.data.customerId || '';
     customerSelect.value = selectedCustomerId;
@@ -487,33 +651,6 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
     cart = Array.isArray(savedDraft.data.cart) ? savedDraft.data.cart : [];
   }
   updatePersistedCart();
-}
-
-function readRequest(storeName, key) {
-  return openDatabase().then((db) => new Promise((resolve, reject) => {
-    if (!db.objectStoreNames.contains(storeName)) {
-      db.close();
-      resolve(null);
-      return;
-    }
-    const request = db.transaction(storeName, 'readonly').objectStore(storeName).get(key);
-    request.onsuccess = () => {
-      db.close();
-      resolve(request.result || null);
-    };
-    request.onerror = () => {
-      db.close();
-      reject(request.error);
-    };
-  }));
-}
-
-function openDatabase() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('LocalSalesDB');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
 }
 
 async function showHome(user) {
@@ -545,35 +682,11 @@ async function start() {
   }
 
   try {
-    const db = await openDatabase();
-    if (!db.objectStoreNames.contains('offlinePageSnapshots')) {
-      db.close();
-      showMessage('Ainda não há dados offline. Abra esta página conectado à internet primeiro.');
-      return;
-    }
-    const transaction = db.transaction(['offlinePageSnapshots', 'draftOrders'], 'readonly');
-    const snapshotRequest = transaction.objectStore('offlinePageSnapshots').get(`${user.userId}:${route}`);
-    const workRequest = route === '/pedidos/novo'
-      ? transaction.objectStore('offlinePageSnapshots').get(`${user.userId}:/pedidos/novo:work`)
+    const snapshot = readRecord('offlinePageSnapshots', 'id', `${user.userId}:${route}`);
+    const savedWork = route === '/pedidos/novo'
+      ? readRecord('offlinePageSnapshots', 'id', `${user.userId}:/pedidos/novo:work`)
       : null;
-    const draftsRequest = transaction.objectStore('draftOrders').getAll();
-    const [snapshot, drafts, savedWork] = await Promise.all([
-      new Promise((resolve, reject) => {
-        snapshotRequest.onsuccess = () => resolve(snapshotRequest.result);
-        snapshotRequest.onerror = () => reject(snapshotRequest.error);
-      }),
-      workRequest
-        ? new Promise((resolve, reject) => {
-            workRequest.onsuccess = () => resolve(workRequest.result);
-            workRequest.onerror = () => reject(workRequest.error);
-          })
-        : Promise.resolve(null),
-      new Promise((resolve, reject) => {
-        draftsRequest.onsuccess = () => resolve(draftsRequest.result || []);
-        draftsRequest.onerror = () => reject(draftsRequest.error);
-      }),
-    ]);
-    db.close();
+    const drafts = readTable('draftOrders');
 
     if (!snapshot || snapshot.role !== user.role) {
       showMessage('Ainda não há dados offline desta página. Abra-a conectado à internet primeiro.');
@@ -586,12 +699,15 @@ async function start() {
         ? 'Novo pedido'
         : route === '/produtos'
           ? 'Produtos'
-          : 'Entregas ativas';
+          : route === '/precos'
+            ? 'Preços offline'
+            : 'Entregas ativas';
     element('p', root, `Atualizado em ${new Date(snapshot.savedAt).toLocaleString('pt-BR')}`, 'muted');
     addNavigation(user);
     if (route === '/pedidos') renderOrders(snapshot, drafts, user);
     else if (route === '/pedidos/novo') await renderOfflineOrderForm(snapshot, user, savedWork);
     else if (route === '/produtos') renderProducts(snapshot);
+    else if (route === '/precos') renderOfflinePrices(snapshot);
     else renderDeliveries(snapshot);
     document.title = `${pageTitle} · Vendas+ offline`;
   } catch {

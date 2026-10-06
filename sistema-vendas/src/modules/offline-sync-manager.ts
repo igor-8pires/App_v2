@@ -1,100 +1,183 @@
-import { db, OfflineDraftOrder } from './dexie-db'
-import { syncOfflineOrderAction } from './orders/actions'
+import { createOrderAction } from '@/app/pedidos/novo/actions'
+import { getOfflineUser } from '@/components/offline-session'
+import { db, type OfflineDraftOrder, type OfflineOrderItem } from './local-storage-db'
 
-// --- SALVAR RASCUNHO DE PEDIDO OFFLINE ---
-export async function saveOfflineDraftOrder(
-  orderData: Omit<OfflineDraftOrder, 'localId' | 'syncStatus' | 'createdAt'>
-): Promise<number> {
-  const newOrder: OfflineDraftOrder = {
-    ...orderData,
-    syncStatus: 'PENDING_SYNC',
-    createdAt: new Date().toISOString(),
-    syncError: null,
-  }
+const STALE_SYNC_MS = 5 * 60 * 1000
 
-  const localId = await db.draftOrders.add(newOrder)
-  return localId as number
-}
-
-// --- SINCRONIZAR FILA DE PEDIDOS PENDENTES ---
-export async function syncPendingOrders(): Promise<{
+export interface SyncProgress {
   total: number
   synced: number
   failed: number
-}> {
-  const pendingOrders = await db.draftOrders
-    .where('syncStatus')
-    .equals('PENDING_SYNC')
-    .toArray()
+  inProgress: boolean
+}
 
-  if (pendingOrders.length === 0) {
-    return { total: 0, synced: 0, failed: 0 }
+let currentSync: Promise<SyncProgress> | null = null
+
+export function createOfflineSyncId() {
+  const cryptoApi = globalThis.crypto
+  if (!cryptoApi) throw new Error('Criptografia indisponível neste dispositivo.')
+  if (cryptoApi.randomUUID) return cryptoApi.randomUUID()
+  return Array.from(cryptoApi.getRandomValues(new Uint32Array(4)), (value) => value.toString(16)).join('-')
+}
+
+async function claimPendingDrafts(userId: string) {
+  const now = Date.now()
+  const staleBefore = now - STALE_SYNC_MS
+
+  return db.transaction('rw', db.draftOrders, async () => {
+    const drafts = await db.draftOrders.where('sellerId').equals(userId).toArray()
+    const claimed: OfflineDraftOrder[] = []
+
+    for (const draft of drafts) {
+      const startedAt = Date.parse(draft.syncStartedAt || draft.createdAt)
+      const staleSync = draft.syncStatus === 'SYNCING' &&
+        (!Number.isFinite(startedAt) || startedAt <= staleBefore)
+      if (draft.syncStatus !== 'PENDING_SYNC' && !staleSync) continue
+      if (draft.localId === undefined) continue
+
+      const syncId = draft.syncId || createOfflineSyncId()
+      const syncStartedAt = new Date(now).toISOString()
+      await db.draftOrders.update(draft.localId, {
+        syncId,
+        syncStartedAt,
+        syncStatus: 'SYNCING',
+        syncError: null,
+      })
+      claimed.push({ ...draft, syncId, syncStartedAt, syncStatus: 'SYNCING', syncError: null })
+    }
+
+    return claimed
+  })
+}
+
+async function runSync(onProgress?: (progress: SyncProgress) => void): Promise<SyncProgress> {
+  const offlineUser = getOfflineUser()
+  const progress: SyncProgress = {
+    total: 0,
+    synced: 0,
+    failed: 0,
+    inProgress: true,
   }
 
-  let syncedCount = 0
-  let failedCount = 0
+  if (!offlineUser || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    progress.inProgress = false
+    onProgress?.(progress)
+    return progress
+  }
 
-  for (const draft of pendingOrders) {
-    if (!draft.localId) continue
+  const pending = await claimPendingDrafts(offlineUser.userId)
+  progress.total = pending.length
+  onProgress?.({ ...progress })
+
+  for (const draft of pending) {
+    if (draft.localId === undefined || !draft.syncId) continue
 
     try {
-      // 1. Marca visualmente como em sincronização
-      await db.draftOrders.update(draft.localId, { syncStatus: 'SYNCING' })
-
-      // 2. Chama a Server Action do Next.js
-      const syncPayload = {
-        ...draft,
-        localId: String(draft.localId),
-      } as unknown as Parameters<typeof syncOfflineOrderAction>[0]
-      const result = await syncOfflineOrderAction(syncPayload)
+      const result = await createOrderAction({
+        customerId: draft.customerId,
+        offlineSyncId: draft.syncId,
+        notes: draft.notes,
+        items: draft.items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          enteredUnit: item.enteredUnit,
+          finalUnitPrice: item.finalUnitPrice,
+        })),
+      })
 
       if (result.success && result.orderId) {
-        // 3. Sucesso: atualiza para SYNCED com o ID definitivo do banco
         await db.draftOrders.update(draft.localId, {
           syncStatus: 'SYNCED',
           serverId: result.orderId,
+          syncStartedAt: undefined,
           syncError: null,
         })
-        syncedCount++
+        progress.synced += 1
       } else {
-        // 4. Erro de validação de regra comercial ou estoque no servidor
         await db.draftOrders.update(draft.localId, {
           syncStatus: 'SYNC_ERROR',
+          syncStartedAt: undefined,
           syncError: result.error || 'Erro de validação no servidor.',
         })
-        failedCount++
+        progress.failed += 1
       }
     } catch {
-      // 5. Erro de rede ou desconexão no meio do envio
       await db.draftOrders.update(draft.localId, {
         syncStatus: 'PENDING_SYNC',
+        syncStartedAt: undefined,
         syncError: 'Falha de conexão com o servidor. Nova tentativa agendada.',
       })
-      failedCount++
+      progress.failed += 1
     }
+
+    onProgress?.({ ...progress })
   }
 
-  return {
-    total: pendingOrders.length,
-    synced: syncedCount,
-    failed: failedCount,
-  }
+  progress.inProgress = false
+  onProgress?.({ ...progress })
+  return progress
 }
 
-// --- OUVINTE AUTOMÁTICO DE RECONEXÃO ---
-export function initAutoSync(onSyncComplete?: (result: { total: number; synced: number; failed: number }) => void) {
+export function syncPendingOrders(
+  onProgress?: (progress: SyncProgress) => void,
+): Promise<SyncProgress> {
+  if (currentSync) return currentSync
+  currentSync = runSync(onProgress).finally(() => {
+    currentSync = null
+  })
+  return currentSync
+}
+
+export async function countPendingOrdersForOfflineUser(): Promise<number> {
+  const offlineUser = getOfflineUser()
+  if (!offlineUser) return 0
+
+  return db.draftOrders
+    .where('syncStatus')
+    .anyOf('PENDING_SYNC', 'SYNCING')
+    .filter((draft) => draft.sellerId === offlineUser.userId)
+    .count()
+}
+
+export async function saveOfflineDraftOrder(order: {
+  customerId: string
+  sellerId?: string
+  syncId?: string
+  notes?: string
+  total: number
+  items: OfflineOrderItem[]
+}): Promise<number> {
+  const offlineUser = getOfflineUser()
+  const sellerId = order.sellerId || offlineUser?.userId
+  if (!sellerId) throw new Error('Usuário offline não identificado.')
+
+  const localId = await db.draftOrders.add({
+    ...order,
+    sellerId,
+    syncId: order.syncId || createOfflineSyncId(),
+    createdAt: new Date().toISOString(),
+    syncStatus: 'PENDING_SYNC',
+    syncError: null,
+  } as OfflineDraftOrder & Record<string, unknown>)
+
+  return Number(localId)
+}
+
+export function registerAutoSyncListener(
+  onSyncUpdate?: (progress: SyncProgress) => void,
+) {
   if (typeof window === 'undefined') return
 
-  const handleOnline = async () => {
-    const result = await syncPendingOrders()
-    if (onSyncComplete) {
-      onSyncComplete(result)
-    }
+  const handleOnline = () => {
+    void syncPendingOrders(onSyncUpdate).catch((error: unknown) => {
+      console.error('Falha ao sincronizar pedidos offline:', error)
+    })
   }
 
   window.addEventListener('online', handleOnline)
+  if (navigator.onLine) handleOnline()
 
-  return () => {
-    window.removeEventListener('online', handleOnline)
-  }
+  return () => window.removeEventListener('online', handleOnline)
 }
+
+export const initAutoSync = registerAutoSyncListener

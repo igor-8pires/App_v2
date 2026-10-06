@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { db, OfflinePageSnapshot } from '@/modules/dexie-db'
+import { db, OfflinePageSnapshot } from '@/modules/local-storage-db'
 
 export const OFFLINE_USER_KEY = 'sistema-vendas-offline-user'
 

@@ -49,6 +49,8 @@
 }
 
 :root {
+  --font-sans: "Segoe UI", "Helvetica Neue", sans-serif;
+  --font-geist-mono: "Cascadia Code", Consolas, monospace;
   --background: oklch(0.965 0.018 92);
   --foreground: oklch(0.2 0.035 250);
   --card: oklch(1 0 0);

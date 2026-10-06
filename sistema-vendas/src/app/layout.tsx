@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 // src/app/layout.tsx
 import { AuthProvider } from "./providers";
@@ -8,6 +7,7 @@ import Link from "next/link";
 import { LogoutButton } from "@/components/ui/logout-button";
 import { OfflineUserSession } from "@/components/offline-session";
 import { OfflineSnapshotSync } from "@/components/offline-snapshot-sync";
+import { SyncStatusBar } from "@/components/sync-status-bar";
 import { SWRegister } from "@/components/sw-register";
 import { ArrowUpRight, Boxes } from "lucide-react";
 
@@ -17,7 +17,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html
       lang="pt-BR"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <body className="min-h-full flex flex-col">
         <AuthProvider>
@@ -48,21 +48,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </div>
             </header>
           )}
+          {session?.user && <SyncStatusBar />}
           {children}
         </AuthProvider>
       </body>
     </html>
   );
 }
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "Sistema de Vendas",
