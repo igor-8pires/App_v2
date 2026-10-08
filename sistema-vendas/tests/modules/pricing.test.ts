@@ -14,7 +14,7 @@ jest.mock("@/lib/prisma", () => ({
   },
 }));
 
-const mockedPrisma = jest.mocked(prisma);
+const mockedPrisma = jest.mocked(prisma, { shallow: false });
 
 describe("regras de precificacao", () => {
   it("calcula preco com margem e desconto", () => {

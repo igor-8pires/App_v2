@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import { convertToBaseUnit, calculateWeightedAverageCost, StockUnitError } from '@/lib/stock-unit'
-import type { Prisma } from '@prisma/client'
+import type { Prisma } from '@/generated/client'
 import type { InventoryItem, StockMovementDetail } from './queries'
 
 // --- SCHEMAS DE VALIDAÇÃO ZOD ---

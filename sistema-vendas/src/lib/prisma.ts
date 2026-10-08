@@ -1,13 +1,10 @@
 // src/lib/prisma.ts
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "../generated/client";
+import { PrismaLibSQL } from "@prisma/adapter-libsql";
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
 
-export const prisma =
-  globalForPrisma.prisma ?? new PrismaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+const adapter = new PrismaLibSQL({
+  url: process.env.TURSO_URL!,
+  authToken:  process.env.AUTH_TOKEN!,
+});
+export const prisma = new PrismaClient({ adapter });

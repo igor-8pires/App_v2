@@ -1,8 +1,8 @@
 // prisma/seed.ts
-import { PrismaClient } from "@prisma/client";
+import 'dotenv/config';
+import { prisma } from "../src/lib/prisma";
 import { hash } from "bcryptjs";
 
-const prisma = new PrismaClient();
 
 async function main() {
   const passwordHash = await hash("123456", 10);

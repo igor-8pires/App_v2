@@ -1,1 +1,0 @@
-ALTER TABLE "OrderItem" ADD COLUMN "checkedForDelivery" BOOLEAN NOT NULL DEFAULT false;

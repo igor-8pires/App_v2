@@ -8,6 +8,7 @@ jest.mock("@/modules/pricing/actions", () => ({
   saveQuantityDiscount: jest.fn(),
   updateSellerProfile: jest.fn(),
 }));
+jest.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 const mockedUseRouter = jest.mocked(useRouter);
 const mockedSaveQuantityDiscount = jest.mocked(saveQuantityDiscount);

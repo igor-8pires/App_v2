@@ -1,11 +1,12 @@
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
+import path from "node:path";
 
 export default async function globalSetup() {
-  const npm = process.platform === "win32" ? "npx.cmd" : "npx";
+  const dbUrl = `file:${path.resolve(__dirname, "../test.db")}`;
+  process.env.DATABASE_URL = dbUrl;
 
-  execFileSync(npm, ["prisma", "migrate", "deploy"], {
-    cwd: process.cwd(),
-    env: process.env,
-    stdio: "inherit",
-  });
-};
+  execSync(
+    `npx prisma db push --force-reset --config prisma7.config.ts --url "${dbUrl}"`,
+    { stdio: "inherit", env: { ...process.env, DATABASE_URL: dbUrl } },
+  );
+}
