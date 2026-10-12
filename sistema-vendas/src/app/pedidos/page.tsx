@@ -47,14 +47,22 @@ export default async function PedidosPage() {
           createdAt: order.createdAt.toISOString(),
         }))}
       />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Pedidos</h1>
-        <Link
-          href="/pedidos/novo"
-          className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white"
-        >
-          Novo pedido
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/entregas/romaneio"
+            className="rounded-md border px-4 py-2 text-sm font-medium"
+          >
+            Imprimir romaneio
+          </Link>
+          <Link
+            href="/pedidos/novo"
+            className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white"
+          >
+            Novo pedido
+          </Link>
+        </div>
       </div>
 
       <OrdersList

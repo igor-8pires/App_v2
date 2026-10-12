@@ -34,17 +34,91 @@ export default async function EntregasPage() {
     take: 50,
   });
 
+  const romaneioDeliveries = deliveries.filter(
+    (delivery) =>
+      delivery.status === "ASSIGNED" ||
+      delivery.status === "OUT_FOR_DELIVERY" ||
+      delivery.status === "FAILED",
+  );
+
+  const totalEmEntrega = deliveries.filter((delivery) => delivery.status === "OUT_FOR_DELIVERY").length;
+  const totalAtribuidas = deliveries.filter((delivery) => delivery.status === "ASSIGNED").length;
+  const totalEntregues = deliveries.filter((delivery) => delivery.status === "DELIVERED").length;
+
   return (
     <main className="p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Todas as entregas</h1>
-        <Link
-          href="/entregas/relatorio"
-          className="inline-flex min-h-10 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-        >
-          Relatório de rota
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="#romaneio"
+            className="inline-flex min-h-10 items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Romaneio
+          </Link>
+          <Link
+            href="/entregas/romaneio"
+            className="inline-flex min-h-10 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            Imprimir romaneio
+          </Link>
+          <Link
+            href="/entregas/relatorio"
+            className="inline-flex min-h-10 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            Relatório de rota
+          </Link>
+        </div>
       </header>
+
+      <section id="romaneio" className="mt-6 rounded-xl border bg-slate-50 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Romaneio</p>
+            <h2 className="mt-1 text-xl font-semibold text-slate-900">Resumo da rota</h2>
+          </div>
+          <Link
+            href="/entregas/relatorio"
+            className="inline-flex min-h-10 items-center rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
+          >
+            Ver relatório
+          </Link>
+        </div>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-3">
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-sm text-slate-500">Atribuídas</p>
+            <p className="mt-2 text-2xl font-semibold text-slate-900">{totalAtribuidas}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-sm text-slate-500">Em entrega</p>
+            <p className="mt-2 text-2xl font-semibold text-purple-700">{totalEmEntrega}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-sm text-slate-500">Entregues</p>
+            <p className="mt-2 text-2xl font-semibold text-green-700">{totalEntregues}</p>
+          </div>
+        </div>
+
+        <div className="mt-5 rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="text-sm font-semibold uppercase tracking-[0.12em] text-slate-500">Próximas ações</h3>
+          {romaneioDeliveries.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">Nenhuma entrega em romaneio no momento.</p>
+          ) : (
+            <ul className="mt-3 space-y-2 text-sm text-slate-700">
+              {romaneioDeliveries.slice(0, 5).map((delivery) => (
+                <li key={delivery.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+                  <span>{delivery.order.customer.name}</span>
+                  <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusColors[delivery.status]}`}>
+                    {statusLabels[delivery.status]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
       <div className="mt-6 overflow-x-auto rounded-lg border bg-white">
         <table className="w-full text-sm">
           <thead className="border-b bg-gray-50 text-left text-gray-500">

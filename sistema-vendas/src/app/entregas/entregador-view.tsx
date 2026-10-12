@@ -95,25 +95,35 @@ export async function EntregadorView({
           }))}
         />
       )}
-      <div>
-        <h1 className="text-2xl font-semibold">
-          {view === "mine"
-            ? "Minhas entregas"
-            : view === "available"
-              ? "Entregas disponíveis"
-              : view === "relation"
-                ? "Relação de itens"
-                : "Histórico de entregas"}
-        </h1>
-        <p className="mt-2 text-sm text-gray-500">
-          {view === "mine"
-            ? "Consulte apenas os pedidos assumidos que ainda serão entregues."
-            : view === "available"
-              ? "Pedidos atribuídos que ainda aguardam um entregador."
-              : view === "relation"
-                ? "Confira os itens dos pedidos assumidos e registre faltas ou ocorrências."
-                : "Entregas já concluídas, falhadas ou canceladas."}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">
+            {view === "mine"
+              ? "Minhas entregas"
+              : view === "available"
+                ? "Entregas disponíveis"
+                : view === "relation"
+                  ? "Relação de itens"
+                  : "Histórico de entregas"}
+          </h1>
+          <p className="mt-2 text-sm text-gray-500">
+            {view === "mine"
+              ? "Consulte apenas os pedidos assumidos que ainda serão entregues."
+              : view === "available"
+                ? "Pedidos atribuídos que ainda aguardam um entregador."
+                : view === "relation"
+                  ? "Confira os itens dos pedidos assumidos e registre faltas ou ocorrências."
+                  : "Entregas já concluídas, falhadas ou canceladas."}
+          </p>
+        </div>
+        {view === "mine" && (
+          <Link
+            href="/entregas/romaneio"
+            className="inline-flex min-h-10 items-center rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Imprimir romaneio
+          </Link>
+        )}
       </div>
 
       {deliveries.length === 0 && (
