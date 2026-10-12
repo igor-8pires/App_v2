@@ -56,8 +56,8 @@
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0.035 250);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.035 250);
-  --primary: oklch(0.25 0.055 250);
+  --popover-foreground: oklch(16.192% 0.00392 229.27);
+  --primary: oklch(13.297% 0.00206 197.316);
   --primary-foreground: oklch(0.98 0.01 90);
   --secondary: oklch(0.92 0.025 92);
   --secondary-foreground: oklch(0.3 0.045 250);
@@ -126,7 +126,7 @@
 
   ::selection {
     background: oklch(0.78 0.1 190);
-    color: oklch(0.2 0.04 220);
+    color: oklch(0% 0 0);
   }
 
   body {
@@ -157,8 +157,8 @@
   input:focus,
   select:focus,
   textarea:focus {
-    border-color: oklch(0.58 0.12 210);
-    box-shadow: 0 0 0 3px oklch(0.58 0.12 210 / 18%);
+    border-color: oklch(23.032% 0.00769 211.242);
+    box-shadow: 0 0 0 3px oklch(0% 0 0 / 0.18);
   }
 
   table thead {

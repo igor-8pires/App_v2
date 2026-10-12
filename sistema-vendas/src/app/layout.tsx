@@ -57,7 +57,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 }
 
 export const metadata: Metadata = {
-  title: "Sistema de Vendas",
+  title: "Pires Bebidas",
   description: "Gestao de vendas, estoque, clientes e entregas.",
   manifest: "/manifest.json",
 };
