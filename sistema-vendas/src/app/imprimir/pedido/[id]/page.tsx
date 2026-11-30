@@ -21,7 +21,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       ...(role === "ENTREGADOR" ? { deliveries: { some: { courierId: userId } } } : {}),
     },
     include: {
-      customer: true,
+      customer: { include: { location: true } },
       seller: true,
       items: { include: { product: true } },
     },
@@ -33,9 +33,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const dados: PedidoParaImpressao = {
     numero: numeroPedido(pedido.id),
     data: pedido.createdAt,
+    tipo: pedido.status === "DRAFT" ? "ORCAMENTO" : "PEDIDO",
     cliente: {
       nome: pedido.customer.name,
       endereco: pedido.customer.address,
+      cidade: pedido.customer.location.city,
       telefone: pedido.customer.phone,
     },
     vendedor: pedido.seller.name,
@@ -58,6 +60,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <PrintSheet
+      pdf={{
+        tipo: "pedido",
+        filename: `pedido-${dados.numero}.pdf`,
+        dados,
+      }}
       documento={<PedidoPrint pedido={dados} />}
       etiquetas={
         <EtiquetaEntrega

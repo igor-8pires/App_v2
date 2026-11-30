@@ -1,6 +1,6 @@
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, MapPin, Package, Phone, Truck, UserRound } from "lucide-react";
+import { ArrowLeft, MapPin, Package, Phone, Printer, Truck, UserRound } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PaymentPanel } from "@/modules/payments/payment-panel";
@@ -74,7 +74,16 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
       </Link>
       <header className="mt-7 flex flex-col gap-4 border-b border-slate-200 pb-7 sm:flex-row sm:items-end sm:justify-between">
         <div><p className="text-xs font-semibold uppercase tracking-[0.15em] text-sky-700">Pedido #{order.id.slice(-6).toUpperCase()}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">{order.customer.name}</h1><div className="mt-2 space-y-1 text-sm text-slate-500"><p>Criado em {order.createdAt.toLocaleString("pt-BR")}</p><p>Atualizado em {order.updatedAt.toLocaleString("pt-BR")}</p></div></div>
-        <span className="w-fit rounded-full bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-700">{statusLabels[order.status]}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href={`/imprimir/pedido/${order.id}`}
+            className="inline-flex items-center gap-2 rounded-full border border-[#1f4d2b] bg-[#eef5ee] px-3.5 py-1.5 text-sm font-semibold text-[#1f4d2b] hover:bg-[#dcebd9]"
+          >
+            <Printer className="size-4" aria-hidden="true" />
+            Imprimir / PDF
+          </Link>
+          <span className="w-fit rounded-full bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-700">{statusLabels[order.status]}</span>
+        </div>
       </header>
 
       <div className="mt-7 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">

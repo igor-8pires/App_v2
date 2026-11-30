@@ -2,7 +2,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { OfflineSnapshotWriter } from "@/components/offline-session";
 import { NewOrderForm } from "./new-order-form";
 
 export default async function NovoPedidoPage() {
@@ -66,29 +65,6 @@ export default async function NovoPedidoPage() {
 
   return (
     <main className="p-8">
-      <OfflineSnapshotWriter
-        userId={session.user.id}
-        role={session.user.role}
-        route="/pedidos/novo"
-        data={{
-          customers,
-          products,
-          basePrices: basePrices.map((basePrice) => ({
-            ...basePrice,
-            price: Number(basePrice.price),
-          })),
-          quantityDiscounts: quantityDiscounts.map((discount) => ({
-            ...discount,
-            discountPercent: Number(discount.discountPercent),
-          })),
-          sellerProfile: {
-            defaultMarginPercent: Number(sellerProfile.defaultMarginPercent),
-            minMarginPercent: Number(sellerProfile.minMarginPercent),
-            maxMarginPercent: Number(sellerProfile.maxMarginPercent),
-            allowOrderMarginChange: sellerProfile.allowOrderMarginChange,
-          },
-        }}
-      />
       <h1 className="text-2xl font-semibold">Novo pedido</h1>
       <NewOrderForm
         sellerId={session.user.id}

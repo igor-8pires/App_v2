@@ -88,7 +88,8 @@ export function SyncStatusBar() {
 
   return (
     <div
-      className={`w-full px-4 py-2 text-xs font-medium transition-colors flex items-center justify-between shadow-sm ${
+      data-sync-bar="true"
+      className={`no-print w-full px-4 py-2 text-xs font-medium transition-colors flex items-center justify-between shadow-sm print:hidden ${
         !isOnline
           ? 'bg-amber-500 text-white'
           : pendingCount > 0

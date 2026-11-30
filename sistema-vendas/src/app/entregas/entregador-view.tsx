@@ -3,7 +3,6 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { assignDeliveryAction, updateDeliveryStatusAction } from "./actions";
 import { DeliveryChecklist } from "./delivery-checklist";
-import { OfflineSnapshotWriter } from "@/components/offline-session";
 
 const statusLabels: Record<string, string> = {
   ASSIGNED: "Atribuída",
@@ -73,28 +72,6 @@ export async function EntregadorView({
 
   return (
     <main className="space-y-8 p-8">
-      {view === "mine" && (
-        <OfflineSnapshotWriter
-          userId={entregadorId}
-          role="ENTREGADOR"
-          route="/entregas/minhas"
-          data={deliveries.map((delivery) => ({
-            id: delivery.id,
-            orderId: delivery.order.id,
-            status: delivery.status,
-            customerName: delivery.order.customer.name,
-            address: delivery.order.customer.address,
-            phone: delivery.order.customer.phone,
-            notes: delivery.order.notes,
-            total: delivery.order.total,
-            items: delivery.order.items.map((item) => ({
-              productName: item.product.name,
-              quantity: item.enteredQuantity ?? item.quantity,
-              unit: item.enteredUnit ?? item.product.unit,
-            })),
-          }))}
-        />
-      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">

@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { OfflineSnapshotWriter } from "@/components/offline-session";
 import { OrdersList } from "./orders-list";
 
 
@@ -34,19 +33,6 @@ export default async function PedidosPage() {
 
   return (
     <main className="p-8">
-      <OfflineSnapshotWriter
-        userId={session.user.id}
-        role={session.user.role}
-        route="/pedidos"
-        data={orders.map((order) => ({
-          id: order.id,
-          customerName: order.customer.name,
-          sellerName: order.seller.name,
-          status: order.status,
-          total: order.total,
-          createdAt: order.createdAt.toISOString(),
-        }))}
-      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Pedidos</h1>
         <div className="flex flex-wrap gap-2">

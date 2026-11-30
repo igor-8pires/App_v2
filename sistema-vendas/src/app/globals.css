@@ -177,3 +177,10 @@
     @apply font-sans;
   }
 }
+
+@media print {
+  .no-print,
+  [data-sync-bar] {
+    display: none !important;
+  }
+}

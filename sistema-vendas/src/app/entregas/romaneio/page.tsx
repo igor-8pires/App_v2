@@ -52,19 +52,30 @@ export default async function Page() {
     })),
   }));
 
+  const entregadorLabel =
+    role === "ENTREGADOR"
+      ? (session.user.name ?? "")
+      : role === "VENDEDOR"
+        ? `Vendedor: ${session.user.name ?? ""}`
+        : "Todos os entregadores";
+  const dataHoje = new Date().toLocaleDateString("pt-BR");
+
   return (
     <PrintSheet
+      pdf={{
+        tipo: "romaneio",
+        filename: `romaneio-${dataHoje.replaceAll("/", "-")}.pdf`,
+        dados: {
+          entregas: dados,
+          entregador: entregadorLabel,
+          data: dataHoje,
+        },
+      }}
       documento={
         <RomaneioPrint
           entregas={dados}
-          entregador={
-            role === "ENTREGADOR"
-              ? (session.user.name ?? "")
-              : role === "VENDEDOR"
-                ? `Vendedor: ${session.user.name ?? ""}`
-                : "Todos os entregadores"
-          }
-          data={new Date().toLocaleDateString("pt-BR")}
+          entregador={entregadorLabel}
+          data={dataHoje}
         />
       }
       etiquetas={dados.map((e) => (

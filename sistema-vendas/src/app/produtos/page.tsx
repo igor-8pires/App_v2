@@ -4,7 +4,6 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { toggleProductActiveAction } from "./actions";
-import { OfflineSnapshotWriter } from "@/components/offline-session";
 
 export default async function ProdutosPage({
   searchParams,
@@ -33,20 +32,6 @@ export default async function ProdutosPage({
 
   return (
     <main className="p-8">
-      <OfflineSnapshotWriter
-        userId={session.user.id}
-        role={session.user.role}
-        route="/produtos"
-        data={products.map((product) => ({
-          id: product.id,
-          name: product.name,
-          sku: product.sku,
-          categoryName: product.category.name,
-          costPrice: Number(product.costPrice),
-          active: product.active,
-          unit: product.unit,
-        }))}
-      />
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Produtos</h1>
         {isAdmin && (
