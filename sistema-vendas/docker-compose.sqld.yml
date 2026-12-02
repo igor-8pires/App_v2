@@ -1,0 +1,15 @@
+services:
+  sqld:
+    image: ghcr.io/tursodatabase/libsql-server:latest
+    container_name: sistema-vendas-sqld
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8080:8080"
+    environment:
+      - SQLD_NODE=primary
+      - SQLD_HTTP_LISTEN_ADDR=0.0.0.0:8080
+    volumes:
+      - sqld_data:/var/lib/sqld
+
+volumes:
+  sqld_data:

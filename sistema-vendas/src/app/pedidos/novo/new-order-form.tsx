@@ -3,16 +3,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  calculateItemPriceAction,
-  calculateOrderItemsPriceAction,
-  createOrderAction,
-} from "./actions";
 import { getLoginUrl } from "@/lib/client-auth";
 import {
-  createOfflineSyncId,
-  saveOfflineDraftOrder,
-} from "@/modules/offline-sync-manager";
+  calculateItemPriceGateway,
+  calculateOrderItemsPriceGateway,
+  createOrderGateway,
+  createOrderSyncId,
+  saveOfflineOrderGateway,
+} from "@/mobile/orders-gateway";
 
 type Option = { id: string; name: string };
 type ProductOption = Option & {
@@ -62,11 +60,13 @@ export function NewOrderForm({
   products,
   sellerProfile,
   sellerId,
+  onOrderCreated,
 }: {
   customers: Option[];
   products: ProductOption[];
   sellerProfile: SellerProfileInfo;
   sellerId: string;
+  onOrderCreated?: (orderId?: string) => void;
 }) {
   const router = useRouter();
 
@@ -107,7 +107,7 @@ export function NewOrderForm({
   }
 
   async function repriceCart(priceItems: OrderPriceInput[]) {
-    const result = await calculateOrderItemsPriceAction({
+    const result = await calculateOrderItemsPriceGateway(sellerId, {
       customerId,
       items: priceItems,
     });
@@ -143,7 +143,7 @@ export function NewOrderForm({
 
     let cancelled = false;
 
-    calculateItemPriceAction({
+    calculateItemPriceGateway(sellerId, {
       customerId,
       productId,
       quantity,
@@ -369,9 +369,22 @@ export function NewOrderForm({
       ? { deliveryDate: normalizedDeliveryDate }
       : {};
 
+    function finishOrderCreation(orderId?: string) {
+      if (onOrderCreated) {
+        setItems([]);
+        setDeliveryNotes("");
+        setDeliveryDate("");
+        setShowDeliveryDatePrompt(false);
+        onOrderCreated(orderId);
+        return;
+      }
+      router.push("/pedidos");
+      router.refresh();
+    }
+
     if (!navigator.onLine) {
       try {
-        await saveOfflineDraftOrder({
+        await saveOfflineOrderGateway({
           customerId,
           sellerId,
           notes: deliveryNotes.trim(),
@@ -385,7 +398,7 @@ export function NewOrderForm({
             finalUnitPrice: item.unitPrice,
           })),
         });
-        router.push("/pedidos");
+        finishOrderCreation();
       } catch {
         setError("Não foi possível salvar o pedido neste dispositivo.");
       }
@@ -393,10 +406,10 @@ export function NewOrderForm({
     }
 
     setConfirming(true);
-    const offlineSyncId = createOfflineSyncId();
+    const offlineSyncId = createOrderSyncId();
     let result;
     try {
-      result = await createOrderAction({
+      result = await createOrderGateway(sellerId, {
         customerId,
         offlineSyncId,
         notes: deliveryNotes.trim(),
@@ -405,7 +418,7 @@ export function NewOrderForm({
       });
     } catch {
       try {
-        await saveOfflineDraftOrder({
+        await saveOfflineOrderGateway({
           customerId,
           sellerId,
           syncId: offlineSyncId,
@@ -420,7 +433,7 @@ export function NewOrderForm({
             finalUnitPrice: item.unitPrice,
           })),
         });
-        router.push("/pedidos");
+        finishOrderCreation();
       } catch {
         goToLogin();
       }
@@ -438,8 +451,7 @@ export function NewOrderForm({
       return;
     }
 
-    router.push("/pedidos");
-    router.refresh();
+    finishOrderCreation(result.orderId);
   }
 
   async function handleConfirm() {

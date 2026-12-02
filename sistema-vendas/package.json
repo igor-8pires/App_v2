@@ -5,6 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:capacitor": "node scripts/build-capacitor.mjs",
+    "sqld:up": "mkdir -p sqld-data && podman rm -f sistema-vendas-sqld 2>/dev/null || true && podman run -d --name sistema-vendas-sqld --restart=unless-stopped -p 0.0.0.0:8080:8080 -e SQLD_NODE=primary -e SQLD_HTTP_LISTEN_ADDR=0.0.0.0:8080 -v \"$PWD/sqld-data:/var/lib/sqld:Z\" ghcr.io/tursodatabase/libsql-server:latest",
+    "sqld:push": "node scripts/push-sqld.mjs",
+    "sqld:down": "podman rm -f sistema-vendas-sqld",
     "start": "next start",
     "lint": "eslint",
     "test": "jest --runInBand",
@@ -19,10 +23,14 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@base-ui/react": "^1.8.0",
+    "@capacitor/android": "8.3.7",
+    "@capacitor/core": "8.3.7",
+    "@capacitor/network": "8.0.1",
+    "@capawesome/capacitor-libsql": "0.2.3",
     "@libsql/client": "^0.18.0",
     "@prisma/adapter-libsql": "^6.19.3",
     "@prisma/client": "^7.10.0",
-    "@base-ui/react": "^1.8.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.3.0",
@@ -36,6 +44,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.3.7",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",

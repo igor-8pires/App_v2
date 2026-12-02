@@ -43,6 +43,11 @@ next-env.d.ts
 
 /src/generated/prisma
 *.db
+/sqld-data/
+/out/
+/.capacitor-web/
 /src/generated/prisma
 
 /src/generated/prisma
+
+/android
