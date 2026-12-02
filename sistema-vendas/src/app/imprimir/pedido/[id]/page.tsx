@@ -5,6 +5,7 @@ import { PrintSheet } from "@/modules/impressao/PrintSheet";
 import { PedidoPrint, type PedidoParaImpressao } from "@/modules/impressao/PedidoPrint";
 import { EtiquetaEntrega } from "@/modules/impressao/EtiquetaEntrega";
 import { numeroPedido } from "@/modules/impressao/format";
+import { formatDeliveryDateTime } from "@/lib/delivery-date";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,6 +34,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const dados: PedidoParaImpressao = {
     numero: numeroPedido(pedido.id),
     data: pedido.createdAt,
+    dataEntrega: pedido.deliveryDate,
     tipo: pedido.status === "DRAFT" ? "ORCAMENTO" : "PEDIDO",
     cliente: {
       nome: pedido.customer.name,
@@ -71,6 +73,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           pedidoNumero={dados.numero}
           cliente={dados.cliente.nome}
           endereco={dados.cliente.endereco}
+          dataEntrega={formatDeliveryDateTime(pedido.deliveryDate)}
           itens={dados.itens.map((i) => ({
             nome: i.nome,
             quantidade: i.quantidade,

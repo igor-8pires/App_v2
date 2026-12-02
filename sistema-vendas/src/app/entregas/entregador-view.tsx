@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { formatDeliveryDateTime } from "@/lib/delivery-date";
 import { assignDeliveryAction, updateDeliveryStatusAction } from "./actions";
 import { DeliveryChecklist } from "./delivery-checklist";
 
@@ -116,7 +117,9 @@ export async function EntregadorView({
       )}
 
       {view !== "relation" && <div className="space-y-3">
-        {deliveries.map((delivery) => (
+        {deliveries.map((delivery) => {
+          const deliveryDateLabel = formatDeliveryDateTime(delivery.order.deliveryDate);
+          return (
           <div
             key={delivery.id}
             className="flex flex-col justify-between gap-5 rounded-lg border bg-white p-4 lg:flex-row"
@@ -126,6 +129,11 @@ export async function EntregadorView({
               <p className="text-sm text-gray-500">
                 {delivery.order.customer.address ?? "Endereço não informado"}
               </p>
+              {deliveryDateLabel && (
+                <p className="mt-1 text-sm font-medium text-sky-800">
+                  Entrega prevista: {deliveryDateLabel}
+                </p>
+              )}
               {delivery.order.notes && (
                 <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
                   <p className="font-semibold">Observações para entrega</p>
@@ -268,7 +276,8 @@ export async function EntregadorView({
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>}
 
       {view === "relation" && deliveries.length > 0 && (
@@ -279,6 +288,7 @@ export async function EntregadorView({
             customerName: delivery.order.customer.name,
             address: delivery.order.customer.address,
             notes: delivery.order.notes,
+            deliveryDate: delivery.order.deliveryDate,
             occurrences: delivery.occurrences,
             items: delivery.order.items.map((item) => ({
               id: item.id,

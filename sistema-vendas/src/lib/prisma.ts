@@ -2,7 +2,7 @@
 import { PrismaClient } from "../generated/client";
 import { PrismaLibSQL } from "@prisma/adapter-libsql";
 
-const tursoUrl = process.env.TURSO_URL;
+const tursoUrl = process.env.NODE_ENV === "test" ? undefined : process.env.TURSO_URL;
 const localReplicaUrl = process.env.TURSO_LOCAL_URL ?? "file:./replica.db";
 
 const adapter = new PrismaLibSQL(

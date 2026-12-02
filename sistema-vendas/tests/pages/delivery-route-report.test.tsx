@@ -34,6 +34,7 @@ describe("relatório de rota do entregador", () => {
         deliveredAt: new Date("2026-10-05T14:00:00.000Z"),
         courier: { id: "courier-1", name: "Ana Entregadora" },
         order: {
+          deliveryDate: new Date("2026-10-05T13:00:00.000Z"),
           customer: { name: "Mercado Central", address: "Rua A" },
           payments: [
             {
@@ -72,6 +73,7 @@ describe("relatório de rota do entregador", () => {
     expect(paymentSummary.getByText("R$ 20,00")).toBeInTheDocument();
     expect(paymentSummary.getByText("R$ 50,00")).toBeInTheDocument();
     expect(screen.getByText("Mercado Central")).toBeInTheDocument();
+    expect(screen.getByText(/Prevista: 05\/10\/2026.*10:00/)).toBeInTheDocument();
     expect(screen.getAllByText("Ana Entregadora").length).toBeGreaterThan(1);
 
     expect(mockedPrisma.delivery.findMany).toHaveBeenCalledWith(

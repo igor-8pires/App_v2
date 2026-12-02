@@ -4,6 +4,7 @@ import { PrintSheet } from "@/modules/impressao/PrintSheet";
 import { RomaneioPrint } from "@/modules/impressao/RomaneioPrint";
 import { EtiquetaEntrega } from "@/modules/impressao/EtiquetaEntrega";
 import { numeroPedido } from "@/modules/impressao/format";
+import { formatDeliveryDateTime } from "@/lib/delivery-date";
 import type { EntregaComItens } from "@/modules/impressao/romaneio";
 
 export default async function Page() {
@@ -38,6 +39,7 @@ export default async function Page() {
     id: e.id,
     ordem: idx + 1,
     pedidoNumero: numeroPedido(e.orderId),
+    dataEntrega: formatDeliveryDateTime(e.order.deliveryDate),
     cliente: {
       nome: e.order.customer.name,
       endereco: [e.order.customer.address, e.order.customer.location.city]
@@ -48,6 +50,8 @@ export default async function Page() {
       produtoId: i.productId,
       produtoNome: i.product.name,
       unidade: i.product.unit,
+      unidadeCompra: i.product.purchaseUnit,
+      unidadesPorUnidadeCompra: i.product.unitsPerPurchaseUnit,
       quantidade: i.quantity,
     })),
   }));
@@ -85,10 +89,13 @@ export default async function Page() {
           pedidoNumero={e.pedidoNumero}
           cliente={e.cliente.nome}
           endereco={e.cliente.endereco}
+          dataEntrega={e.dataEntrega}
           itens={e.itens.map((i) => ({
             nome: i.produtoNome,
             quantidade: i.quantidade,
             unidade: i.unidade,
+            unidadeCompra: i.unidadeCompra,
+            unidadesPorUnidadeCompra: i.unidadesPorUnidadeCompra,
           }))}
         />
       ))}

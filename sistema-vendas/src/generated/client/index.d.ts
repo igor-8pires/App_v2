@@ -12244,6 +12244,7 @@ export namespace Prisma {
     discount: number | null
     total: number | null
     notes: string | null
+    deliveryDate: Date | null
     offlineSyncId: string | null
     paymentTermsApprovedAt: Date | null
     paymentTermsApprovedById: string | null
@@ -12263,6 +12264,7 @@ export namespace Prisma {
     discount: number | null
     total: number | null
     notes: string | null
+    deliveryDate: Date | null
     offlineSyncId: string | null
     paymentTermsApprovedAt: Date | null
     paymentTermsApprovedById: string | null
@@ -12282,6 +12284,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes: number
+    deliveryDate: number
     offlineSyncId: number
     paymentTermsApprovedAt: number
     paymentTermsApprovedById: number
@@ -12319,6 +12322,7 @@ export namespace Prisma {
     discount?: true
     total?: true
     notes?: true
+    deliveryDate?: true
     offlineSyncId?: true
     paymentTermsApprovedAt?: true
     paymentTermsApprovedById?: true
@@ -12338,6 +12342,7 @@ export namespace Prisma {
     discount?: true
     total?: true
     notes?: true
+    deliveryDate?: true
     offlineSyncId?: true
     paymentTermsApprovedAt?: true
     paymentTermsApprovedById?: true
@@ -12357,6 +12362,7 @@ export namespace Prisma {
     discount?: true
     total?: true
     notes?: true
+    deliveryDate?: true
     offlineSyncId?: true
     paymentTermsApprovedAt?: true
     paymentTermsApprovedById?: true
@@ -12463,6 +12469,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes: string | null
+    deliveryDate: Date | null
     offlineSyncId: string | null
     paymentTermsApprovedAt: Date | null
     paymentTermsApprovedById: string | null
@@ -12501,6 +12508,7 @@ export namespace Prisma {
     discount?: boolean
     total?: boolean
     notes?: boolean
+    deliveryDate?: boolean
     offlineSyncId?: boolean
     paymentTermsApprovedAt?: boolean
     paymentTermsApprovedById?: boolean
@@ -12528,6 +12536,7 @@ export namespace Prisma {
     discount?: boolean
     total?: boolean
     notes?: boolean
+    deliveryDate?: boolean
     offlineSyncId?: boolean
     paymentTermsApprovedAt?: boolean
     paymentTermsApprovedById?: boolean
@@ -12550,6 +12559,7 @@ export namespace Prisma {
     discount?: boolean
     total?: boolean
     notes?: boolean
+    deliveryDate?: boolean
     offlineSyncId?: boolean
     paymentTermsApprovedAt?: boolean
     paymentTermsApprovedById?: boolean
@@ -12572,6 +12582,7 @@ export namespace Prisma {
     discount?: boolean
     total?: boolean
     notes?: boolean
+    deliveryDate?: boolean
     offlineSyncId?: boolean
     paymentTermsApprovedAt?: boolean
     paymentTermsApprovedById?: boolean
@@ -12580,7 +12591,7 @@ export namespace Prisma {
     updatedAt?: boolean
   }
 
-  export type OrderOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "customerId" | "sellerId" | "status" | "defaultMarginPercent" | "appliedMarginPercent" | "subtotal" | "discount" | "total" | "notes" | "offlineSyncId" | "paymentTermsApprovedAt" | "paymentTermsApprovedById" | "paymentDueAt" | "createdAt" | "updatedAt", ExtArgs["result"]["order"]>
+  export type OrderOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "customerId" | "sellerId" | "status" | "defaultMarginPercent" | "appliedMarginPercent" | "subtotal" | "discount" | "total" | "notes" | "deliveryDate" | "offlineSyncId" | "paymentTermsApprovedAt" | "paymentTermsApprovedById" | "paymentDueAt" | "createdAt" | "updatedAt", ExtArgs["result"]["order"]>
   export type OrderInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     customer?: boolean | CustomerDefaultArgs<ExtArgs>
     seller?: boolean | UserDefaultArgs<ExtArgs>
@@ -12624,6 +12635,7 @@ export namespace Prisma {
       discount: number
       total: number
       notes: string | null
+      deliveryDate: Date | null
       offlineSyncId: string | null
       paymentTermsApprovedAt: Date | null
       paymentTermsApprovedById: string | null
@@ -13070,6 +13082,7 @@ export namespace Prisma {
     readonly discount: FieldRef<"Order", 'Float'>
     readonly total: FieldRef<"Order", 'Float'>
     readonly notes: FieldRef<"Order", 'String'>
+    readonly deliveryDate: FieldRef<"Order", 'DateTime'>
     readonly offlineSyncId: FieldRef<"Order", 'String'>
     readonly paymentTermsApprovedAt: FieldRef<"Order", 'DateTime'>
     readonly paymentTermsApprovedById: FieldRef<"Order", 'String'>
@@ -20710,6 +20723,7 @@ export namespace Prisma {
     discount: 'discount',
     total: 'total',
     notes: 'notes',
+    deliveryDate: 'deliveryDate',
     offlineSyncId: 'offlineSyncId',
     paymentTermsApprovedAt: 'paymentTermsApprovedAt',
     paymentTermsApprovedById: 'paymentTermsApprovedById',
@@ -21597,6 +21611,7 @@ export namespace Prisma {
     discount?: FloatFilter<"Order"> | number
     total?: FloatFilter<"Order"> | number
     notes?: StringNullableFilter<"Order"> | string | null
+    deliveryDate?: DateTimeNullableFilter<"Order"> | Date | string | null
     offlineSyncId?: StringNullableFilter<"Order"> | string | null
     paymentTermsApprovedAt?: DateTimeNullableFilter<"Order"> | Date | string | null
     paymentTermsApprovedById?: StringNullableFilter<"Order"> | string | null
@@ -21623,6 +21638,7 @@ export namespace Prisma {
     discount?: SortOrder
     total?: SortOrder
     notes?: SortOrderInput | SortOrder
+    deliveryDate?: SortOrderInput | SortOrder
     offlineSyncId?: SortOrderInput | SortOrder
     paymentTermsApprovedAt?: SortOrderInput | SortOrder
     paymentTermsApprovedById?: SortOrderInput | SortOrder
@@ -21653,6 +21669,7 @@ export namespace Prisma {
     discount?: FloatFilter<"Order"> | number
     total?: FloatFilter<"Order"> | number
     notes?: StringNullableFilter<"Order"> | string | null
+    deliveryDate?: DateTimeNullableFilter<"Order"> | Date | string | null
     paymentTermsApprovedAt?: DateTimeNullableFilter<"Order"> | Date | string | null
     paymentTermsApprovedById?: StringNullableFilter<"Order"> | string | null
     paymentDueAt?: DateTimeNullableFilter<"Order"> | Date | string | null
@@ -21678,6 +21695,7 @@ export namespace Prisma {
     discount?: SortOrder
     total?: SortOrder
     notes?: SortOrderInput | SortOrder
+    deliveryDate?: SortOrderInput | SortOrder
     offlineSyncId?: SortOrderInput | SortOrder
     paymentTermsApprovedAt?: SortOrderInput | SortOrder
     paymentTermsApprovedById?: SortOrderInput | SortOrder
@@ -21705,6 +21723,7 @@ export namespace Prisma {
     discount?: FloatWithAggregatesFilter<"Order"> | number
     total?: FloatWithAggregatesFilter<"Order"> | number
     notes?: StringNullableWithAggregatesFilter<"Order"> | string | null
+    deliveryDate?: DateTimeNullableWithAggregatesFilter<"Order"> | Date | string | null
     offlineSyncId?: StringNullableWithAggregatesFilter<"Order"> | string | null
     paymentTermsApprovedAt?: DateTimeNullableWithAggregatesFilter<"Order"> | Date | string | null
     paymentTermsApprovedById?: StringNullableWithAggregatesFilter<"Order"> | string | null
@@ -22937,6 +22956,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -22962,6 +22982,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -22983,6 +23004,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -23008,6 +23030,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -23031,6 +23054,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -23048,6 +23072,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -23066,6 +23091,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -24328,6 +24354,7 @@ export namespace Prisma {
     discount?: SortOrder
     total?: SortOrder
     notes?: SortOrder
+    deliveryDate?: SortOrder
     offlineSyncId?: SortOrder
     paymentTermsApprovedAt?: SortOrder
     paymentTermsApprovedById?: SortOrder
@@ -24355,6 +24382,7 @@ export namespace Prisma {
     discount?: SortOrder
     total?: SortOrder
     notes?: SortOrder
+    deliveryDate?: SortOrder
     offlineSyncId?: SortOrder
     paymentTermsApprovedAt?: SortOrder
     paymentTermsApprovedById?: SortOrder
@@ -24374,6 +24402,7 @@ export namespace Prisma {
     discount?: SortOrder
     total?: SortOrder
     notes?: SortOrder
+    deliveryDate?: SortOrder
     offlineSyncId?: SortOrder
     paymentTermsApprovedAt?: SortOrder
     paymentTermsApprovedById?: SortOrder
@@ -26568,6 +26597,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -26591,6 +26621,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -26621,6 +26652,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -26645,6 +26677,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -26913,6 +26946,7 @@ export namespace Prisma {
     discount?: FloatFilter<"Order"> | number
     total?: FloatFilter<"Order"> | number
     notes?: StringNullableFilter<"Order"> | string | null
+    deliveryDate?: DateTimeNullableFilter<"Order"> | Date | string | null
     offlineSyncId?: StringNullableFilter<"Order"> | string | null
     paymentTermsApprovedAt?: DateTimeNullableFilter<"Order"> | Date | string | null
     paymentTermsApprovedById?: StringNullableFilter<"Order"> | string | null
@@ -27658,6 +27692,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -27681,6 +27716,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -28692,6 +28728,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -28716,6 +28753,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -28792,6 +28830,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -28816,6 +28855,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -28882,6 +28922,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -28906,6 +28947,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -28985,6 +29027,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -29009,6 +29052,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -29161,6 +29205,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -29185,6 +29230,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -29316,6 +29362,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -29340,6 +29387,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -29360,6 +29408,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -29384,6 +29433,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -29488,6 +29538,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -29512,6 +29563,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -29864,6 +29916,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -29883,6 +29936,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentDueAt?: Date | string | null
@@ -29993,6 +30047,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -30016,6 +30071,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -30038,6 +30094,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -30055,6 +30112,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -30079,6 +30137,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -30101,6 +30160,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -30685,6 +30745,7 @@ export namespace Prisma {
     discount: number
     total: number
     notes?: string | null
+    deliveryDate?: Date | string | null
     offlineSyncId?: string | null
     paymentTermsApprovedAt?: Date | string | null
     paymentTermsApprovedById?: string | null
@@ -30702,6 +30763,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentDueAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -30725,6 +30787,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null
@@ -30747,6 +30810,7 @@ export namespace Prisma {
     discount?: FloatFieldUpdateOperationsInput | number
     total?: FloatFieldUpdateOperationsInput | number
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    deliveryDate?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     offlineSyncId?: NullableStringFieldUpdateOperationsInput | string | null
     paymentTermsApprovedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     paymentTermsApprovedById?: NullableStringFieldUpdateOperationsInput | string | null

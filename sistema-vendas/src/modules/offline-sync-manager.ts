@@ -77,6 +77,7 @@ async function runSync(onProgress?: (progress: SyncProgress) => void): Promise<S
         customerId: draft.customerId,
         offlineSyncId: draft.syncId,
         notes: draft.notes,
+        ...(draft.deliveryDate ? { deliveryDate: draft.deliveryDate } : {}),
         items: draft.items.map((item) => ({
           productId: item.productId,
           quantity: item.quantity,
@@ -144,6 +145,7 @@ export async function saveOfflineDraftOrder(order: {
   sellerId?: string
   syncId?: string
   notes?: string
+  deliveryDate?: string
   total: number
   items: OfflineOrderItem[]
 }): Promise<number> {

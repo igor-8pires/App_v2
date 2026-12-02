@@ -6,7 +6,7 @@ const createJestConfig = nextJest({ dir: './' });
 
 /** @type {import('jest').Config} */
 const customJestConfig = {
-  setupFilesAfterEach: [],
+  coveragePathIgnorePatterns: ['/node_modules/', '<rootDir>/src/generated/'],
   globalSetup: '<rootDir>/tests/global-setup.js',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   testEnvironment: 'jsdom',

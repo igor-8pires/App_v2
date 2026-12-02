@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { formatDeliveryDateTime } from "@/lib/delivery-date";
 
 const statusLabels: Record<string, string> = {
   ASSIGNED: "Atribuída",
@@ -106,14 +107,24 @@ export default async function EntregasPage() {
             <p className="mt-3 text-sm text-slate-500">Nenhuma entrega em romaneio no momento.</p>
           ) : (
             <ul className="mt-3 space-y-2 text-sm text-slate-700">
-              {romaneioDeliveries.slice(0, 5).map((delivery) => (
-                <li key={delivery.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 last:border-0 last:pb-0">
-                  <span>{delivery.order.customer.name}</span>
-                  <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusColors[delivery.status]}`}>
-                    {statusLabels[delivery.status]}
-                  </span>
-                </li>
-              ))}
+              {romaneioDeliveries.slice(0, 5).map((delivery) => {
+                const formattedDeliveryDate = formatDeliveryDateTime(delivery.order.deliveryDate);
+                return (
+                  <li key={delivery.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+                    <span>
+                      {delivery.order.customer.name}
+                      {formattedDeliveryDate && (
+                        <span className="ml-2 text-xs text-slate-500">
+                          · Previsão: {formattedDeliveryDate}
+                        </span>
+                      )}
+                    </span>
+                    <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusColors[delivery.status]}`}>
+                      {statusLabels[delivery.status]}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -126,6 +137,7 @@ export default async function EntregasPage() {
               <th className="px-4 py-3 font-medium">Cliente</th>
               <th className="px-4 py-3 font-medium">Entregador</th>
               <th className="px-4 py-3 font-medium">Status</th>
+              <th className="px-4 py-3 font-medium">Previsão de entrega</th>
               <th className="px-4 py-3 font-medium">Atribuída em</th>
               <th className="px-4 py-3 font-medium">Entregue em</th>
             </tr>
@@ -133,7 +145,7 @@ export default async function EntregasPage() {
           <tbody>
             {deliveries.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
                   Nenhuma entrega encontrada.
                 </td>
               </tr>
@@ -148,6 +160,9 @@ export default async function EntregasPage() {
                   >
                     {statusLabels[delivery.status]}
                   </span>
+                </td>
+                <td className="px-4 py-3 text-gray-500">
+                  {formatDeliveryDateTime(delivery.order.deliveryDate) ?? "—"}
                 </td>
                 <td className="px-4 py-3 text-gray-500">
                   {delivery.assignedAt ? delivery.assignedAt.toLocaleDateString("pt-BR") : "—"}

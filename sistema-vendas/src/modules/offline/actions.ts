@@ -195,6 +195,7 @@ export async function getOfflineSnapshots() {
               address: delivery.order.customer.address,
               phone: delivery.order.customer.phone,
               notes: delivery.order.notes,
+              deliveryDate: delivery.order.deliveryDate?.toISOString() ?? null,
               total: Number(delivery.order.total),
               items: delivery.order.items.map((item) => ({
                 productName: item.product.name,

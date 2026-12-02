@@ -71,6 +71,9 @@ export function NewOrderForm({
   const router = useRouter();
 
   const [customerId, setCustomerId] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState("");
+  const [showDeliveryDatePrompt, setShowDeliveryDatePrompt] = useState(false);
+  const [promptDeliveryDate, setPromptDeliveryDate] = useState("");
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [productId, setProductId] = useState("");
   const [enteredUnit, setEnteredUnit] = useState("");
@@ -353,7 +356,7 @@ export function NewOrderForm({
     handleCancelEditing();
   }
 
-  async function handleConfirm() {
+  async function submitOrder(resolvedDeliveryDate: string) {
     setError(null);
 
     if (!customerId || items.length === 0) {
@@ -361,12 +364,18 @@ export function NewOrderForm({
       return;
     }
 
+    const normalizedDeliveryDate = resolvedDeliveryDate.trim();
+    const deliveryDatePayload = normalizedDeliveryDate
+      ? { deliveryDate: normalizedDeliveryDate }
+      : {};
+
     if (!navigator.onLine) {
       try {
         await saveOfflineDraftOrder({
           customerId,
           sellerId,
           notes: deliveryNotes.trim(),
+          ...deliveryDatePayload,
           total: items.reduce((sum, item) => sum + item.total, 0),
           items: items.map((item) => ({
             productId: item.productId,
@@ -391,6 +400,7 @@ export function NewOrderForm({
         customerId,
         offlineSyncId,
         notes: deliveryNotes.trim(),
+        ...deliveryDatePayload,
         items: items.map(toOrderPriceInput),
       });
     } catch {
@@ -400,6 +410,7 @@ export function NewOrderForm({
           sellerId,
           syncId: offlineSyncId,
           notes: deliveryNotes.trim(),
+          ...deliveryDatePayload,
           total,
           items: items.map((item) => ({
             productId: item.productId,
@@ -429,6 +440,23 @@ export function NewOrderForm({
 
     router.push("/pedidos");
     router.refresh();
+  }
+
+  async function handleConfirm() {
+    setError(null);
+
+    if (!customerId || items.length === 0) {
+      setError("Adicione ao menos um item antes de confirmar.");
+      return;
+    }
+
+    if (!deliveryDate.trim()) {
+      setPromptDeliveryDate("");
+      setShowDeliveryDatePrompt(true);
+      return;
+    }
+
+    await submitOrder(deliveryDate);
   }
 
   const total = items.reduce((sum, item) => sum + item.total, 0);
@@ -465,6 +493,22 @@ export function NewOrderForm({
             </option>
           ))}
         </select>
+      </div>
+
+      <div className="rounded-lg border bg-white p-4">
+        <label htmlFor="delivery-date" className="text-sm font-medium">
+          Data e horário de entrega (opcional)
+        </label>
+        <input
+          id="delivery-date"
+          type="datetime-local"
+          value={deliveryDate}
+          onChange={(event) => setDeliveryDate(event.target.value)}
+          className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+        />
+        <p className="mt-1 text-xs text-gray-500">
+          Caso fique em branco, o sistema solicitará a previsão de entrega antes de confirmar o pedido.
+        </p>
       </div>
 
       <div className="rounded-lg border bg-white p-4">
@@ -735,6 +779,74 @@ export function NewOrderForm({
       >
         {confirming ? "Confirmando..." : "Confirmar pedido"}
       </button>
+
+      {showDeliveryDatePrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delivery-date-prompt-title"
+            className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="delivery-date-prompt-title"
+              className="text-lg font-semibold text-gray-900"
+            >
+              Informar data e horário de entrega?
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Nenhuma data de entrega foi preenchida. Informe a previsão abaixo ou continue sem data.
+            </p>
+            <div className="mt-4">
+              <label
+                htmlFor="prompt-delivery-date"
+                className="block text-sm font-medium text-gray-700"
+              >
+                Data e horário de entrega
+              </label>
+              <input
+                id="prompt-delivery-date"
+                type="datetime-local"
+                value={promptDeliveryDate}
+                onChange={(event) => setPromptDeliveryDate(event.target.value)}
+                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeliveryDatePrompt(false)}
+                className="rounded-md border px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                disabled={confirming}
+                onClick={() => {
+                  setShowDeliveryDatePrompt(false);
+                  void submitOrder("");
+                }}
+                className="rounded-md border px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Continuar sem data
+              </button>
+              <button
+                type="button"
+                disabled={!promptDeliveryDate.trim() || confirming}
+                onClick={() => {
+                  setDeliveryDate(promptDeliveryDate);
+                  setShowDeliveryDatePrompt(false);
+                  void submitOrder(promptDeliveryDate);
+                }}
+                className="rounded-md bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+              >
+                Confirmar com data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

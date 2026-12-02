@@ -1,9 +1,11 @@
+import { formatDeliveryDate, formatDeliveryTime } from "@/lib/delivery-date";
 import { CabecalhoPires } from "./CabecalhoPires";
 import { brl, dataBr } from "./format";
 
 export type PedidoParaImpressao = {
   numero: string;
   data: Date | string;
+  dataEntrega?: Date | string | null;
   tipo?: "PEDIDO" | "ORCAMENTO";
   cliente: {
     nome: string;
@@ -45,11 +47,19 @@ export function PedidoPrint({ pedido }: { pedido: PedidoParaImpressao }) {
       {/* Campos do cabeçalho igual ao bloco de papel */}
       <div className="mt-1.5 space-y-1.5 border-[1.5px] border-b-0 border-[#1f4d2b] px-3 py-2 text-xs">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-bold">Data:</span>
-            <span className="border-b border-[#1f4d2b]/70 px-2 font-medium text-black">
-              {dataBr(pedido.data)}
-            </span>
+          <div className="flex flex-wrap items-baseline gap-4">
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-bold">Data:</span>
+              <span className="border-b border-[#1f4d2b]/70 px-2 font-medium text-black">
+                {dataBr(pedido.data)}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-bold">Entrega:</span>
+              <span className="min-w-20 border-b border-[#1f4d2b]/70 px-2 font-medium text-black">
+                {formatDeliveryDate(pedido.dataEntrega) ?? ""}
+              </span>
+            </div>
           </div>
           <div className="flex items-baseline gap-1.5">
             <span className="font-bold">Nº:</span>
@@ -75,7 +85,7 @@ export function PedidoPrint({ pedido }: { pedido: PedidoParaImpressao }) {
           </div>
           <div className="flex items-baseline gap-1.5 border-b border-[#1f4d2b]/70 pb-0.5">
             <span className="shrink-0 font-bold">Horário:</span>
-            <span className="text-black" />
+            <span className="text-black">{formatDeliveryTime(pedido.dataEntrega) ?? ""}</span>
           </div>
         </div>
 

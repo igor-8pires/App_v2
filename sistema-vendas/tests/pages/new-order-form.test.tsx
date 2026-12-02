@@ -139,4 +139,120 @@ describe("formulario de novo pedido", () => {
       ),
     );
   });
+
+  async function addSampleItem() {
+    mockedCalculateOrderItemsPriceAction.mockResolvedValue({
+      data: [
+        {
+          productId: "product-1",
+          productName: "Produto 1",
+          quantity: 1,
+          enteredQuantity: 1,
+          stockQuantity: 1,
+          enteredUnit: "UN",
+          defaultMarginPercent: 20,
+          minMarginPercent: 10,
+          maxMarginPercent: 25,
+          allowOrderMarginChange: true,
+          marginPercent: 20,
+          basePrice: 100,
+          discountPercent: 0,
+          unitPrice: 120,
+          total: 120,
+          standardPrice: 120,
+          priceWasEdited: false,
+          stockOk: true,
+          availableStock: 10,
+        },
+      ],
+    });
+    mockedCreateOrderAction.mockResolvedValue({
+      success: true,
+      orderId: "order-1",
+    });
+
+    fireEvent.change(screen.getByLabelText("Cliente"), {
+      target: { value: "customer-1" },
+    });
+    fireEvent.change(screen.getByLabelText("Produto"), {
+      target: { value: "product-1" },
+    });
+    fireEvent.change(screen.getByLabelText("Preço final (unitário)"), {
+      target: { value: "120" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+    await screen.findByText("Produto 1");
+  }
+
+  it("envia deliveryDate diretamente quando preenchida no formulario", async () => {
+    render(<NewOrderForm {...formProps} />);
+    await addSampleItem();
+
+    fireEvent.change(
+      screen.getByLabelText("Data e horário de entrega (opcional)"),
+      { target: { value: "2026-12-10T14:30" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockedCreateOrderAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          customerId: "customer-1",
+          deliveryDate: "2026-12-10T14:30",
+        }),
+      ),
+    );
+  });
+
+  it("exibe prompt ao confirmar sem data e permite preencher e confirmar", async () => {
+    render(<NewOrderForm {...formProps} />);
+    await addSampleItem();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Informar data e horário de entrega?",
+      }),
+    ).toBeInTheDocument();
+    expect(mockedCreateOrderAction).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Data e horário de entrega"), {
+      target: { value: "2026-12-11T09:15" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar com data" }),
+    );
+
+    await waitFor(() =>
+      expect(mockedCreateOrderAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          customerId: "customer-1",
+          deliveryDate: "2026-12-11T09:15",
+        }),
+      ),
+    );
+  });
+
+  it("permite continuar sem data pelo prompt", async () => {
+    render(<NewOrderForm {...formProps} />);
+    await addSampleItem();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await screen.findByRole("dialog");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continuar sem data" }),
+    );
+
+    await waitFor(() =>
+      expect(mockedCreateOrderAction).toHaveBeenCalledWith(
+        expect.objectContaining({ customerId: "customer-1" }),
+      ),
+    );
+    expect(mockedCreateOrderAction.mock.calls[0][0]).not.toHaveProperty(
+      "deliveryDate",
+    );
+  });
 });

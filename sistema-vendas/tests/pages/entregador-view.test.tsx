@@ -190,4 +190,54 @@ describe("relacao de itens do entregador", () => {
       expect(mockedUpdateCheck).toHaveBeenCalledWith("delivery-2", "item-fardo", true);
     });
   });
+
+  it("exibe a previsao de entrega nos cartoes e na relacao quando informada", async () => {
+    mockedPrisma.delivery.findMany.mockResolvedValue([
+      {
+        id: "delivery-1",
+        status: "ASSIGNED",
+        occurrences: [],
+        order: {
+          id: "order-1",
+          total: 100,
+          deliveryDate: new Date("2026-12-10T17:30:00.000Z"),
+          payments: [],
+          customer: { name: "Cliente Data", address: "Rua X" },
+          items: [
+            {
+              id: "item-1",
+              productId: "product-1",
+              quantity: 1,
+              enteredQuantity: 1,
+              enteredUnit: "UN",
+              checkedForDelivery: false,
+              total: 100,
+              product: {
+                name: "Produto 1",
+                unit: "UN",
+                purchaseUnit: null,
+                unitsPerPurchaseUnit: null,
+              },
+            },
+          ],
+        },
+      },
+    ] as never);
+
+    const { unmount } = render(
+      await EntregadorView({ entregadorId: "courier-1", view: "mine" }),
+    );
+    expect(
+      screen.getByText(/Entrega prevista: 10\/12\/2026.*14:30/),
+    ).toBeInTheDocument();
+    unmount();
+
+    render(
+      await EntregadorView({ entregadorId: "courier-1", view: "relation" }),
+    );
+    expect(screen.getByText("Previsão de entrega")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Cliente Data: 10\/12\/2026.*14:30/),
+    ).toBeInTheDocument();
+  });
 });

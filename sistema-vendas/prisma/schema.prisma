@@ -244,6 +244,7 @@ model Order {
   discount             Float
   total                Float
   notes                String?
+  deliveryDate         DateTime?
   offlineSyncId        String?     @unique
   paymentTermsApprovedAt   DateTime?
   paymentTermsApprovedById String?

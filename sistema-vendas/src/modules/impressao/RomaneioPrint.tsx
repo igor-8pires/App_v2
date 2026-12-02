@@ -1,3 +1,4 @@
+import { formatGroupedQuantity } from "@/lib/stock-unit";
 import { CabecalhoPires } from "./CabecalhoPires";
 import { montarRomaneio, type EntregaComItens } from "./romaneio";
 
@@ -42,11 +43,8 @@ export function RomaneioPrint({
               <th className="w-10 border border-[#1f4d2b] px-1.5 py-1 text-center font-bold">
                 Conf.
               </th>
-              <th className="w-16 border border-[#1f4d2b] px-1.5 py-1 text-center font-bold">
-                Quant.
-              </th>
-              <th className="w-16 border border-[#1f4d2b] px-1.5 py-1 text-center font-bold">
-                Unid.
+              <th className="w-40 border border-[#1f4d2b] px-2 py-1 text-center font-bold">
+                Qtd.
               </th>
               <th className="border border-[#1f4d2b] px-2 py-1 text-left font-bold tracking-wider uppercase">
                 DISCRIMINAÇÃO — CARREGAR
@@ -59,11 +57,13 @@ export function RomaneioPrint({
                 <td className="border border-[#1f4d2b]/70 px-1.5 py-1.5 text-center">
                   <span className="inline-block h-3.5 w-3.5 border border-[#1f4d2b]" />
                 </td>
-                <td className="border border-[#1f4d2b]/70 px-1.5 py-1.5 text-center font-mono font-semibold text-black">
-                  {c.quantidade}
-                </td>
-                <td className="border border-[#1f4d2b]/70 px-1.5 py-1.5 text-center text-black uppercase">
-                  {c.unidade}
+                <td className="border border-[#1f4d2b]/70 px-2 py-1.5 text-center font-mono font-semibold text-black">
+                  {formatGroupedQuantity({
+                    quantity: c.quantidade,
+                    unit: c.unidade,
+                    purchaseUnit: c.unidadeCompra,
+                    unitsPerPurchaseUnit: c.unidadesPorUnidadeCompra,
+                  })}
                 </td>
                 <td className="border border-[#1f4d2b]/70 px-2 py-1.5 font-medium text-black">
                   {c.nome}
@@ -73,7 +73,7 @@ export function RomaneioPrint({
             {carga.length === 0 && (
               <tr>
                 <td
-                  colSpan={4}
+                  colSpan={3}
                   className="border border-[#1f4d2b]/70 px-2 py-3 text-center text-black/70"
                 >
                   Nenhuma entrega pendente.
@@ -114,13 +114,26 @@ export function RomaneioPrint({
                 </td>
                 <td className="border border-[#1f4d2b]/70 px-2 py-2 text-black">
                   <div className="font-bold">{p.cliente.nome}</div>
+                  {p.dataEntrega && (
+                    <div className="text-[11px] font-medium text-[#1f4d2b]">
+                      Entrega: {p.dataEntrega}
+                    </div>
+                  )}
                   {p.cliente.endereco && (
                     <div className="text-[11px] text-black/80">{p.cliente.endereco}</div>
                   )}
                   {p.itens.length > 0 && (
                     <div className="mt-0.5 text-[10px] text-[#1f4d2b]">
                       {p.itens
-                        .map((i) => `${i.quantidade} ${i.unidade} ${i.produtoNome}`)
+                        .map(
+                          (i) =>
+                            `${formatGroupedQuantity({
+                              quantity: i.quantidade,
+                              unit: i.unidade,
+                              purchaseUnit: i.unidadeCompra,
+                              unitsPerPurchaseUnit: i.unidadesPorUnidadeCompra,
+                            })} ${i.produtoNome}`,
+                        )
                         .join(" · ")}
                     </div>
                   )}

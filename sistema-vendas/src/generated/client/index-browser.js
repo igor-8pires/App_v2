@@ -224,6 +224,7 @@ exports.Prisma.OrderScalarFieldEnum = {
   discount: 'discount',
   total: 'total',
   notes: 'notes',
+  deliveryDate: 'deliveryDate',
   offlineSyncId: 'offlineSyncId',
   paymentTermsApprovedAt: 'paymentTermsApprovedAt',
   paymentTermsApprovedById: 'paymentTermsApprovedById',

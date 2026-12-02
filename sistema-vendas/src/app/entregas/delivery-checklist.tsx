@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { formatDeliveryDateTime } from "@/lib/delivery-date";
+import { formatGroupedQuantity } from "@/lib/stock-unit";
 import {
   recordDeliveryItemOccurrenceAction,
   updateDeliveryItemCheckAction,
@@ -13,6 +15,7 @@ type ChecklistDelivery = {
   customerName: string;
   address: string | null;
   notes: string | null;
+  deliveryDate?: Date | string | null;
   occurrences: { id: string; description: string | null; createdAt: Date }[];
   items: {
     id: string;
@@ -36,10 +39,6 @@ type ChecklistItem = {
   checked: boolean;
   sources: { deliveryId: string; orderItemId: string; checked: boolean }[];
 };
-
-function formatQuantity(value: number) {
-  return value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-}
 
 function formatDate(value: Date) {
   return new Date(value).toLocaleString("pt-BR");
@@ -84,19 +83,12 @@ export function DeliveryChecklist({ deliveries }: { deliveries: ChecklistDeliver
     .sort((left, right) => left.productName.localeCompare(right.productName));
 
   function formatItemQuantity(item: ChecklistItem) {
-    const conversion = item.unitsPerPurchaseUnit;
-    if (!item.purchaseUnit || !conversion || conversion <= 1) {
-      return `${formatQuantity(item.quantity)} ${item.unit}`;
-    }
-
-    const groupedQuantity = Math.floor(item.quantity / conversion);
-    const baseRemainder = item.quantity % conversion;
-    return [
-      groupedQuantity > 0 ? `${groupedQuantity} ${item.purchaseUnit}` : null,
-      baseRemainder > 0 ? `${formatQuantity(baseRemainder)} ${item.unit}` : null,
-    ]
-      .filter(Boolean)
-      .join(" + ");
+    return formatGroupedQuantity({
+      quantity: item.quantity,
+      unit: item.unit,
+      purchaseUnit: item.purchaseUnit,
+      unitsPerPurchaseUnit: item.unitsPerPurchaseUnit,
+    });
   }
 
   function updateCheck(item: ChecklistItem, checked: boolean) {
@@ -148,6 +140,21 @@ export function DeliveryChecklist({ deliveries }: { deliveries: ChecklistDeliver
           Marque cada item conferido ou registre uma falta/ocorrência.
         </p>
       </div>
+
+      {deliveries.some((delivery) => formatDeliveryDateTime(delivery.deliveryDate)) && (
+        <div className="rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
+          <p className="font-semibold">Previsão de entrega</p>
+          <ul className="mt-1 space-y-1">
+            {deliveries
+              .filter((delivery) => formatDeliveryDateTime(delivery.deliveryDate))
+              .map((delivery) => (
+                <li key={delivery.id}>
+                  {delivery.customerName}: {formatDeliveryDateTime(delivery.deliveryDate)}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
 
       {deliveries.some((delivery) => delivery.notes) && (
         <div className="space-y-2">

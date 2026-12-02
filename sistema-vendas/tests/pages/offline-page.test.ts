@@ -127,6 +127,13 @@ describe("página offline", () => {
     await waitFor(() => expect(saveButton).toBeEnabled());
     fireEvent.click(saveButton);
 
+    await screen.findByRole("dialog", {
+      name: "Informar data e horário de entrega?",
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continuar sem data" }),
+    );
+
     await screen.findByText(/Rascunho salvo/);
     await waitFor(() => {
       const drafts = readDraftOrders();
@@ -138,5 +145,83 @@ describe("página offline", () => {
         total: 120,
       });
     });
+  });
+
+  it("salva deliveryDate no rascunho offline pelo prompt ou pelo campo do formulario", async () => {
+    saveSnapshot("/pedidos/novo");
+    launchOfflinePage("/pedidos/novo");
+
+    await screen.findByRole("heading", { name: "Novo pedido offline" });
+    fireEvent.change(screen.getByLabelText("Cliente"), {
+      target: { value: "customer-1" },
+    });
+    fireEvent.change(screen.getByLabelText("Produto"), {
+      target: { value: "product-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar item" }));
+
+    const saveButton = screen.getByRole("button", {
+      name: "Salvar rascunho neste dispositivo",
+    });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    fireEvent.click(saveButton);
+
+    await screen.findByRole("dialog");
+    fireEvent.change(screen.getByLabelText("Data e horário de entrega"), {
+      target: { value: "2026-12-10T14:30" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar com data" }),
+    );
+
+    await screen.findByText(/Rascunho salvo/);
+    await waitFor(() => {
+      const drafts = readDraftOrders();
+      expect(drafts).toHaveLength(1);
+      expect(drafts[0]).toMatchObject({
+        customerId: "customer-1",
+        deliveryDate: "2026-12-10T14:30",
+      });
+    });
+  });
+
+  it("exibe a data e horario de entrega nas entregas ativas offline", async () => {
+    window.localStorage.setItem(
+      "sistema-vendas:offline:offlinePageSnapshots",
+      JSON.stringify([
+        {
+          id: "courier-1:/entregas/minhas",
+          userId: "courier-1",
+          role: "ENTREGADOR",
+          route: "/entregas/minhas",
+          savedAt: "2026-12-01T12:00:00.000Z",
+          data: [
+            {
+              id: "delivery-1",
+              orderId: "order-1",
+              status: "ASSIGNED",
+              customerName: "Mercado Central",
+              address: "Rua A, 100",
+              phone: null,
+              notes: null,
+              deliveryDate: "2026-12-10T17:30:00.000Z",
+              total: 120,
+              items: [],
+            },
+          ],
+        },
+      ]),
+    );
+    document.body.innerHTML = '<main id="offline-content"></main>';
+    window.history.replaceState({}, "", "/entregas/minhas");
+    window.localStorage.setItem(
+      "sistema-vendas-offline-user",
+      JSON.stringify({ userId: "courier-1", role: "ENTREGADOR" }),
+    );
+    window.Function(offlinePageScript)();
+
+    expect(
+      await screen.findByText(/Entrega prevista: 10\/12\/2026.*14:30/),
+    ).toBeInTheDocument();
   });
 });

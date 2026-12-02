@@ -2,6 +2,34 @@
 
 export class StockUnitError extends Error {}
 
+export function formatGroupedQuantity({
+  quantity,
+  unit,
+  purchaseUnit,
+  unitsPerPurchaseUnit,
+}: {
+  quantity: number;
+  unit: string;
+  purchaseUnit?: string | null;
+  unitsPerPurchaseUnit?: number | null;
+}): string {
+  const formatNum = (value: number) =>
+    value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+  if (!purchaseUnit || !unitsPerPurchaseUnit || unitsPerPurchaseUnit <= 1) {
+    return `${formatNum(quantity)} ${unit}`;
+  }
+
+  const groupedQuantity = Math.floor(quantity / unitsPerPurchaseUnit);
+  const baseRemainder = quantity % unitsPerPurchaseUnit;
+  const parts = [
+    groupedQuantity > 0 ? `${formatNum(groupedQuantity)} ${purchaseUnit}` : null,
+    baseRemainder > 0 ? `${formatNum(baseRemainder)} ${unit}` : null,
+  ].filter(Boolean);
+
+  return parts.length > 0 ? parts.join(" + ") : `${formatNum(quantity)} ${unit}`;
+}
+
 /**
  * Converte uma quantidade digitada numa unidade (base ou de compra) para
  * a unidade base de estoque do produto — é essa quantidade convertida

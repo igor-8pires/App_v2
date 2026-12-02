@@ -11,6 +11,7 @@ import {
   resolveQuantityDiscountPercents,
 } from "@/lib/pricing";
 import { convertToBaseUnit, StockUnitError } from "@/lib/stock-unit";
+import { parseDeliveryDate } from "@/lib/delivery-date";
 
 const itemSchema = z.object({
   productId: z.string().min(1),
@@ -252,6 +253,7 @@ const createOrderSchema = z.object({
   customerId: z.string().min(1),
   offlineSyncId: z.string().min(1).max(128).optional(),
   notes: z.string().trim().max(1000).optional(),
+  deliveryDate: z.string().trim().max(64).optional().nullable(),
   items: z.array(itemSchema).min(1),
 });
 
@@ -276,7 +278,12 @@ export async function createOrderAction(
   }
 
   const sellerId = session.user.id;
-  const { customerId, offlineSyncId, notes, items } = parsed.data;
+  const { customerId, offlineSyncId, notes, deliveryDate, items } = parsed.data;
+
+  const parsedDeliveryDate = parseDeliveryDate(deliveryDate);
+  if (!parsedDeliveryDate.ok) {
+    return { error: parsedDeliveryDate.error };
+  }
 
   try {
     if (offlineSyncId) {
@@ -376,6 +383,7 @@ export async function createOrderAction(
           discount,
           total,
           notes: notes || null,
+          deliveryDate: parsedDeliveryDate.date,
           ...(offlineSyncId ? { offlineSyncId } : {}),
           items: {
             create: calculatedItems.map((item) => ({
@@ -422,6 +430,7 @@ export async function createOrderAction(
           metadata: JSON.stringify({
             total,
             itemCount: calculatedItems.length,
+            deliveryDate: parsedDeliveryDate.date?.toISOString() ?? null,
           }),
         },
       });
@@ -431,6 +440,7 @@ export async function createOrderAction(
 
     revalidatePath("/pedidos");
     revalidatePath("/dashboard");
+    revalidatePath("/entregas");
     return { success: true, orderId: order.id };
   } catch (error) {
     if (offlineSyncId && isUniqueConstraintError(error)) {

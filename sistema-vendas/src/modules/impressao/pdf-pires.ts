@@ -1,3 +1,5 @@
+import { formatDeliveryDate, formatDeliveryTime } from "@/lib/delivery-date";
+import { formatGroupedQuantity } from "@/lib/stock-unit";
 import { PdfBuilder, wrapTextToWidth } from "./pdf-builder";
 import { brl, dataBr } from "./format";
 import { montarRomaneio, type EntregaComItens } from "./romaneio";
@@ -247,9 +249,8 @@ export async function gerarPdfRomaneio(dados: {
 
   // --- Tabela 1: Carregar ---
   const colConf = 11;
-  const colQtd = 18;
-  const colUnid = 18;
-  const colDesc = LARGURA_UTIL - colConf - colQtd - colUnid;
+  const colQtd = 40;
+  const colDesc = LARGURA_UTIL - colConf - colQtd;
 
   const desenharCabecalhoCarga = () => {
     doc.setFillColor(...FUNDO_VERDE);
@@ -259,12 +260,6 @@ export async function gerarPdfRomaneio(dados: {
     doc.setLineWidth(0.25);
     doc.line(MARGEM + colConf, y, MARGEM + colConf, y + 6.5);
     doc.line(MARGEM + colConf + colQtd, y, MARGEM + colConf + colQtd, y + 6.5);
-    doc.line(
-      MARGEM + colConf + colQtd + colUnid,
-      y,
-      MARGEM + colConf + colQtd + colUnid,
-      y + 6.5,
-    );
 
     doc.setFillColor(...VERDE);
     doc.text("Conf.", MARGEM + colConf / 2, y + 4.4, {
@@ -272,19 +267,14 @@ export async function gerarPdfRomaneio(dados: {
       sizePt: 8,
       align: "center",
     });
-    doc.text("Quant.", MARGEM + colConf + colQtd / 2, y + 4.4, {
-      font: "bold",
-      sizePt: 8,
-      align: "center",
-    });
-    doc.text("Unid.", MARGEM + colConf + colQtd + colUnid / 2, y + 4.4, {
+    doc.text("Qtd.", MARGEM + colConf + colQtd / 2, y + 4.4, {
       font: "bold",
       sizePt: 8,
       align: "center",
     });
     doc.text(
       "DISCRIMINAÇÃO — CARREGAR",
-      MARGEM + colConf + colQtd + colUnid + 2.5,
+      MARGEM + colConf + colQtd + 2.5,
       y + 4.4,
       { font: "bold", sizePt: 8 },
     );
@@ -306,8 +296,18 @@ export async function gerarPdfRomaneio(dados: {
     y += 8;
   } else {
     for (const c of carga) {
+      const qtdTexto = formatGroupedQuantity({
+        quantity: c.quantidade,
+        unit: c.unidade,
+        purchaseUnit: c.unidadeCompra,
+        unitsPerPurchaseUnit: c.unidadesPorUnidadeCompra,
+      });
+      const qtdLinhas = wrapTextToWidth(qtdTexto, colQtd - 3, 8, "monoBold");
       const descLinhas = wrapTextToWidth(c.nome, colDesc - 5, 8.5, "normal");
-      const rowH = Math.max(6.5, descLinhas.length * 4 + 2.5);
+      const rowH = Math.max(
+        6.5,
+        Math.max(descLinhas.length, qtdLinhas.length) * 4 + 2.5,
+      );
       if (y + rowH > ALTURA_MAX) {
         doc.addPage();
         y = MARGEM;
@@ -319,33 +319,23 @@ export async function gerarPdfRomaneio(dados: {
       doc.rect(MARGEM, y, LARGURA_UTIL, rowH, "stroke");
       doc.line(MARGEM + colConf, y, MARGEM + colConf, y + rowH);
       doc.line(MARGEM + colConf + colQtd, y, MARGEM + colConf + colQtd, y + rowH);
-      doc.line(
-        MARGEM + colConf + colQtd + colUnid,
-        y,
-        MARGEM + colConf + colQtd + colUnid,
-        y + rowH,
-      );
 
       // Quadradinho de conferência
       doc.rect(MARGEM + colConf / 2 - 1.6, y + rowH / 2 - 1.6, 3.2, 3.2, "stroke");
 
       doc.setFillColor(...PRETO);
-      doc.text(String(c.quantidade), MARGEM + colConf + colQtd / 2, y + 4.5, {
-        font: "monoBold",
-        sizePt: 8.5,
-        align: "center",
+      qtdLinhas.forEach((linha, idx) => {
+        doc.text(linha, MARGEM + colConf + colQtd / 2, y + 4.5 + idx * 4, {
+          font: "monoBold",
+          sizePt: 8,
+          align: "center",
+        });
       });
-      doc.text(
-        c.unidade.toUpperCase(),
-        MARGEM + colConf + colQtd + colUnid / 2,
-        y + 4.5,
-        { font: "normal", sizePt: 8, align: "center" },
-      );
 
       descLinhas.forEach((linha, idx) => {
         doc.text(
           linha,
-          MARGEM + colConf + colQtd + colUnid + 2.5,
+          MARGEM + colConf + colQtd + 2.5,
           y + 4.5 + idx * 4,
           { font: "normal", sizePt: 8.5 },
         );
@@ -420,8 +410,17 @@ export async function gerarPdfRomaneio(dados: {
       const endLinhas = p.cliente.endereco
         ? wrapTextToWidth(p.cliente.endereco, pColCli - 5, 7.5, "normal")
         : [];
+      const dataEntregaLinha = p.dataEntrega ? `Entrega: ${p.dataEntrega}` : null;
       const resumoItens = p.itens
-        .map((i) => `${i.quantidade} ${i.unidade} ${i.produtoNome}`)
+        .map(
+          (i) =>
+            `${formatGroupedQuantity({
+              quantity: i.quantidade,
+              unit: i.unidade,
+              purchaseUnit: i.unidadeCompra,
+              unitsPerPurchaseUnit: i.unidadesPorUnidadeCompra,
+            })} ${i.produtoNome}`,
+        )
         .join(" · ");
       const itensLinhas = resumoItens
         ? wrapTextToWidth(resumoItens, pColCli - 5, 7.2, "normal")
@@ -429,7 +428,11 @@ export async function gerarPdfRomaneio(dados: {
 
       const rowH = Math.max(
         11,
-        6 + endLinhas.length * 3.5 + itensLinhas.length * 3.4 + 2,
+        6 +
+          (dataEntregaLinha ? 3.5 : 0) +
+          endLinhas.length * 3.5 +
+          itensLinhas.length * 3.4 +
+          2,
       );
 
       if (y + rowH > ALTURA_MAX) {
@@ -461,6 +464,12 @@ export async function gerarPdfRomaneio(dados: {
       const cx = MARGEM + pColOrd + pColPed + 2.5;
       doc.text(p.cliente.nome, cx, ty, { font: "bold", sizePt: 8.5 });
       ty += 3.8;
+
+      if (dataEntregaLinha) {
+        doc.setFillColor(...VERDE);
+        doc.text(dataEntregaLinha, cx, ty, { font: "normal", sizePt: 7.5 });
+        ty += 3.5;
+      }
 
       doc.setFillColor(...CINZA);
       for (const el of endLinhas) {
@@ -524,13 +533,22 @@ export async function gerarPdfPedido(
   const padX = MARGEM + 3;
   doc.setLineWidth(0.2);
 
-  // Linha 1: Data / Nº
+  // Linha 1: Data / Entrega / Nº
   let ly = y + 5.2;
   doc.setFillColor(...VERDE);
   doc.text("Data:", padX, ly, { font: "bold", sizePt: 8.5 });
   doc.setFillColor(...PRETO);
   doc.text(dataBr(pedido.data), padX + 10, ly, { font: "normal", sizePt: 8.5 });
   doc.line(padX + 9, ly + 0.8, padX + 38, ly + 0.8);
+
+  doc.setFillColor(...VERDE);
+  doc.text("Entrega:", padX + 46, ly, { font: "bold", sizePt: 8.5 });
+  doc.setFillColor(...PRETO);
+  doc.text(formatDeliveryDate(pedido.dataEntrega) ?? "", padX + 61, ly, {
+    font: "normal",
+    sizePt: 8.5,
+  });
+  doc.line(padX + 60, ly + 0.8, padX + 92, ly + 0.8);
 
   doc.setFillColor(...VERDE);
   doc.text("Nº:", X_DIR - 28, ly, { font: "bold", sizePt: 8.5 });
@@ -571,6 +589,11 @@ export async function gerarPdfPedido(
 
   doc.setFillColor(...VERDE);
   doc.text("Horário:", MARGEM + 138, ly, { font: "bold", sizePt: 8.5 });
+  doc.setFillColor(...PRETO);
+  doc.text(formatDeliveryTime(pedido.dataEntrega) ?? "", MARGEM + 153, ly, {
+    font: "normal",
+    sizePt: 8.5,
+  });
   doc.line(MARGEM + 138, ly + 0.8, X_DIR - 3, ly + 0.8);
 
   // Linha 4: Cidade / Vendedor

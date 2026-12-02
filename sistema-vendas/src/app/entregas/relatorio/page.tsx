@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { formatDeliveryDateTime } from "@/lib/delivery-date";
 import { ReportPrintButton } from "../report-print-button";
 
 const methodLabels: Record<string, string> = {
@@ -211,6 +212,9 @@ export default async function DeliveryRouteReportPage({
                   </p>
                 </div>
                 <div className="text-sm text-slate-600 sm:text-right">
+                  {delivery.order.deliveryDate && (
+                    <p>Prevista: {formatDeliveryDateTime(delivery.order.deliveryDate)}</p>
+                  )}
                   <p>Início: {formatDateTime(delivery.startedAt)}</p>
                   <p>Concluída: {formatDateTime(delivery.deliveredAt)}</p>
                 </div>

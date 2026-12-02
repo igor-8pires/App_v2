@@ -53,6 +53,7 @@ export interface OfflineDraftOrder {
   syncStartedAt?: string
   customerId: string
   notes?: string
+  deliveryDate?: string
   sellerId?: string
   total: number
   items: OfflineOrderItem[]

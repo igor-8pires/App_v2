@@ -1,8 +1,9 @@
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, MapPin, Package, Phone, Printer, Truck, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarClock, MapPin, Package, Phone, Printer, Truck, UserRound } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { formatDeliveryDateTime } from "@/lib/delivery-date";
 import { PaymentPanel } from "@/modules/payments/payment-panel";
 
 const statusLabels: Record<string, string> = {
@@ -66,6 +67,7 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
     session.user.role === "ADMIN" ||
     order.sellerId === session.user.id ||
     canCollectForDelivery;
+  const deliveryDateLabel = formatDeliveryDateTime(order.deliveryDate);
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 lg:py-10">
@@ -160,7 +162,45 @@ export default async function PedidoDetalhePage({ params }: { params: Promise<{ 
           </div>
         </section>
         <div className="space-y-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 className="text-lg font-semibold text-slate-950">Entrega</h2><div className="mt-5 space-y-4 text-sm text-slate-600"><p className="flex gap-3"><MapPin className="size-4 shrink-0 text-sky-600" aria-hidden="true" /><span>{order.customer.address ?? "Endereço não informado"}</span></p>{order.customer.phone && <p className="flex gap-3"><Phone className="size-4 shrink-0 text-slate-400" aria-hidden="true" /><span>{order.customer.phone}</span></p>}<p className="flex gap-3"><Truck className="size-4 shrink-0 text-slate-400" aria-hidden="true" /><span>{delivery ? deliveryLabels[delivery.status] : "Sem entrega vinculada"}</span></p>{delivery?.courier && <p className="flex gap-3"><UserRound className="size-4 shrink-0 text-slate-400" aria-hidden="true" /><span>{delivery.courier.name}</span></p>}{order.notes && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950"><p className="font-semibold">Observações para o entregador</p><p className="mt-1 whitespace-pre-wrap">{order.notes}</p></div>}</div></section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-lg font-semibold text-slate-950">Entrega</h2>
+            <div className="mt-5 space-y-4 text-sm text-slate-600">
+              <p className="flex gap-3">
+                <MapPin className="size-4 shrink-0 text-sky-600" aria-hidden="true" />
+                <span>{order.customer.address ?? "Endereço não informado"}</span>
+              </p>
+              {order.customer.phone && (
+                <p className="flex gap-3">
+                  <Phone className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                  <span>{order.customer.phone}</span>
+                </p>
+              )}
+              <p className="flex gap-3">
+                <CalendarClock className="size-4 shrink-0 text-sky-600" aria-hidden="true" />
+                <span>
+                  {deliveryDateLabel
+                    ? `Entrega prevista: ${deliveryDateLabel}`
+                    : "Data de entrega não informada"}
+                </span>
+              </p>
+              <p className="flex gap-3">
+                <Truck className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                <span>{delivery ? deliveryLabels[delivery.status] : "Sem entrega vinculada"}</span>
+              </p>
+              {delivery?.courier && (
+                <p className="flex gap-3">
+                  <UserRound className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                  <span>{delivery.courier.name}</span>
+                </p>
+              )}
+              {order.notes && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
+                  <p className="font-semibold">Observações para o entregador</p>
+                  <p className="mt-1 whitespace-pre-wrap">{order.notes}</p>
+                </div>
+              )}
+            </div>
+          </section>
           <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Responsável pela venda</p><p className="mt-2 font-semibold text-slate-900">{order.seller.name}</p></section>
         </div>
       </div>

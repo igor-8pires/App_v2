@@ -34,6 +34,24 @@ function money(value) {
   return Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+function formatDateTimeBr(value) {
+  if (!value) return null;
+  const text = String(value).trim();
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(text)
+    ? (text.length === 16 ? `${text}:00-03:00` : `${text}-03:00`)
+    : text;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function showMessage(message) {
   root.replaceChildren();
   element('p', root, message, 'notice');
@@ -154,6 +172,8 @@ function renderDeliveries(snapshot) {
     element('h3', card, delivery.customerName);
     element('p', card, delivery.address || 'Endereço não informado');
     if (delivery.phone) element('p', card, `Telefone: ${delivery.phone}`);
+    const deliveryDateLabel = formatDateTimeBr(delivery.deliveryDate);
+    if (deliveryDateLabel) element('p', card, `Entrega prevista: ${deliveryDateLabel}`);
     element('p', card, statusNames[delivery.status] || delivery.status, 'status');
     if (delivery.notes) {
       element('p', card, 'Observações para entrega');
@@ -388,6 +408,7 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
   let selectedProductId = savedWork?.selectedProductId || '';
   let selectedQuantity = savedWork?.quantity || 1;
   let selectedUnit = savedWork?.enteredUnit || '';
+  let deliveryDate = savedWork?.deliveryDate || '';
   let notes = savedWork?.notes || '';
 
   element('h2', root, 'Novo pedido offline');
@@ -458,6 +479,14 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
   addButton.className = 'button button-secondary';
   const errorMessage = element('p', form, '', 'muted');
   const cartContainer = element('div', root);
+  const deliveryDateLabel = element('label', root, 'Data e horário de entrega (opcional)');
+  deliveryDateLabel.htmlFor = 'offline-delivery-date';
+  deliveryDateLabel.className = 'mt-4 block text-sm font-semibold';
+  const deliveryDateInput = element('input', root);
+  deliveryDateInput.id = 'offline-delivery-date';
+  deliveryDateInput.type = 'datetime-local';
+  deliveryDateInput.value = deliveryDate;
+  deliveryDateInput.className = 'mt-1 w-full rounded-md border bg-white px-3 py-2 text-sm';
   const notesLabel = element('label', root, 'Observações para o entregador');
   notesLabel.htmlFor = 'offline-notes';
   notesLabel.className = 'mt-4 block text-sm font-semibold';
@@ -482,6 +511,7 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
       savedAt: new Date().toISOString(),
       data: {
         customerId: selectedCustomerId,
+        deliveryDate,
         notes,
         cart,
         selectedProductId: productSelect.value,
@@ -570,6 +600,12 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
     selectedCustomerId = customerSelect.value;
     updatePersistedCart();
   });
+  const handleDeliveryDateChange = () => {
+    deliveryDate = deliveryDateInput.value;
+    persistWork();
+  };
+  deliveryDateInput.addEventListener('input', handleDeliveryDateChange);
+  deliveryDateInput.addEventListener('change', handleDeliveryDateChange);
   notesInput.addEventListener('input', () => {
     notes = notesInput.value;
     persistWork();
@@ -601,13 +637,14 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
     updatePersistedCart();
   });
 
-  saveButton.addEventListener('click', () => {
+  function saveDraft(resolvedDeliveryDate) {
     const priced = renderCart();
     if (!selectedCustomerId || !priced.pricedLines?.length || priced.pricedLines.some((line) => !line)) {
       feedback.textContent = 'Escolha cliente e itens com preços disponíveis antes de salvar.';
       return;
     }
     try {
+      const normalizedDeliveryDate = String(resolvedDeliveryDate || '').trim();
       const drafts = readTable('draftOrders');
       const localId = drafts.reduce((max, draft) => Math.max(max, Number(draft.localId) || 0), 0) + 1;
       drafts.push({
@@ -615,6 +652,7 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
         sellerId: user.userId,
         customerId: selectedCustomerId,
         notes: notes.trim(),
+        ...(normalizedDeliveryDate ? { deliveryDate: normalizedDeliveryDate } : {}),
         total: priced.total,
         items: priced.pricedLines.map((item) => item),
         createdAt: new Date().toISOString(),
@@ -627,6 +665,8 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
         readTable('offlinePageSnapshots').filter((snapshot) => snapshot.id !== `${user.userId}:/pedidos/novo:work`),
       );
       cart = [];
+      deliveryDate = '';
+      deliveryDateInput.value = '';
       notes = '';
       notesInput.value = '';
       updatePersistedCart();
@@ -634,6 +674,73 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
     } catch {
       feedback.textContent = 'Não foi possível salvar o rascunho neste dispositivo.';
     }
+  }
+
+  function openDeliveryDatePrompt() {
+    const backdrop = element('div', root, undefined, 'modal-backdrop');
+    const dialog = element('div', backdrop, undefined, 'modal-card');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'offline-delivery-date-prompt-title');
+
+    const title = element('h3', dialog, 'Informar data e horário de entrega?');
+    title.id = 'offline-delivery-date-prompt-title';
+    element(
+      'p',
+      dialog,
+      'Nenhuma data de entrega foi preenchida. Informe a previsão abaixo ou continue sem data.',
+      'muted',
+    );
+
+    const promptLabel = element('label', dialog, 'Data e horário de entrega');
+    promptLabel.htmlFor = 'offline-prompt-delivery-date';
+    const promptInput = element('input', dialog);
+    promptInput.id = 'offline-prompt-delivery-date';
+    promptInput.type = 'datetime-local';
+
+    const actions = element('div', dialog, undefined, 'modal-actions');
+    const backButton = element('button', actions, 'Voltar', 'button button-secondary');
+    backButton.type = 'button';
+    const skipButton = element('button', actions, 'Continuar sem data', 'button button-secondary');
+    skipButton.type = 'button';
+    const confirmButton = element('button', actions, 'Confirmar com data', 'button button-confirm');
+    confirmButton.type = 'button';
+    confirmButton.disabled = true;
+
+    const updateConfirmState = () => {
+      confirmButton.disabled = !promptInput.value.trim();
+    };
+    promptInput.addEventListener('input', updateConfirmState);
+    promptInput.addEventListener('change', updateConfirmState);
+
+    backButton.addEventListener('click', () => {
+      backdrop.remove();
+    });
+    skipButton.addEventListener('click', () => {
+      backdrop.remove();
+      saveDraft('');
+    });
+    confirmButton.addEventListener('click', () => {
+      const chosenDate = promptInput.value.trim();
+      if (!chosenDate) return;
+      deliveryDate = chosenDate;
+      deliveryDateInput.value = chosenDate;
+      backdrop.remove();
+      saveDraft(chosenDate);
+    });
+  }
+
+  saveButton.addEventListener('click', () => {
+    const priced = renderCart();
+    if (!selectedCustomerId || !priced.pricedLines?.length || priced.pricedLines.some((line) => !line)) {
+      feedback.textContent = 'Escolha cliente e itens com preços disponíveis antes de salvar.';
+      return;
+    }
+    if (!deliveryDate.trim()) {
+      openDeliveryDatePrompt();
+      return;
+    }
+    saveDraft(deliveryDate);
   });
 
   const savedDraft = readRecord('offlinePageSnapshots', 'id', `${user.userId}:/pedidos/novo:work`);
@@ -646,6 +753,8 @@ async function renderOfflineOrderForm(snapshot, user, savedWork) {
     quantityInput.value = String(selectedQuantity);
     selectedUnit = savedDraft.data.enteredUnit || '';
     updateUnits();
+    deliveryDate = savedDraft.data.deliveryDate || '';
+    deliveryDateInput.value = deliveryDate;
     notes = savedDraft.data.notes || '';
     notesInput.value = notes;
     cart = Array.isArray(savedDraft.data.cart) ? savedDraft.data.cart : [];

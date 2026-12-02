@@ -115,4 +115,29 @@ describe("gerenciador central de sincronização offline", () => {
     await Promise.all([firstSync, secondSync]);
     expect(mockedCreateOrderAction).toHaveBeenCalledTimes(1);
   });
+
+  it("envia deliveryDate quando o rascunho offline possui previsao de entrega", async () => {
+    const localId = await saveOfflineDraftOrder({
+      ...draftInput,
+      deliveryDate: "2026-12-10T14:30",
+    });
+    const savedDraft = await db.draftOrders.get(localId);
+
+    await syncPendingOrders();
+
+    expect(mockedCreateOrderAction).toHaveBeenCalledWith({
+      customerId: "customer-1",
+      offlineSyncId: savedDraft?.syncId,
+      notes: "Deixar na recepção",
+      deliveryDate: "2026-12-10T14:30",
+      items: [
+        {
+          productId: "product-1",
+          quantity: 1,
+          enteredUnit: "UN",
+          finalUnitPrice: 120,
+        },
+      ],
+    });
+  });
 });

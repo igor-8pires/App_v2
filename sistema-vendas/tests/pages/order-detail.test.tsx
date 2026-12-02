@@ -96,5 +96,19 @@ describe("detalhe do pedido", () => {
     render(await PedidoDetalhePage({ params: Promise.resolve({ id: "order-1" }) }));
 
     expect(screen.getByTestId("payment-panel")).toHaveAttribute("data-can-record", "true");
+    expect(screen.getByText("Data de entrega não informada")).toBeInTheDocument();
+  });
+
+  it("exibe data e horario de entrega previstos quando informados", async () => {
+    mockedFindOrder.mockResolvedValue({
+      ...makeOrder(20, 100),
+      deliveryDate: new Date("2026-12-10T17:30:00.000Z"),
+    } as never);
+
+    render(await PedidoDetalhePage({ params: Promise.resolve({ id: "order-1" }) }));
+
+    expect(
+      screen.getByText(/Entrega prevista: 10\/12\/2026.*14:30/),
+    ).toBeInTheDocument();
   });
 });
